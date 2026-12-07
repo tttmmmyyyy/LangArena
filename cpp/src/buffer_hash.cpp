@@ -14,6 +14,8 @@ void BufferHashBenchmark::prepare() {
 
 void BufferHashBenchmark::run(int iteration_id) {
   (void)iteration_id;
+  uint8_t ch = static_cast<uint8_t>(Helper::next_int(256));
+  data[static_cast<size_t>(Helper::next_int(size_val))] = ch;
   result_val += test();
 }
 
@@ -29,7 +31,7 @@ BufferHashSHA256::SimpleSHA256::digest(const std::vector<uint8_t> &data) {
                         0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
 
   for (size_t i = 0; i < data.size(); i++) {
-    uint32_t hash_idx = i & 7;
+    uint32_t hash_idx = i % 8;
     uint32_t &hash = hashes[hash_idx];
     hash = ((hash << 5) + hash) + data[i];
     hash = (hash + (hash << 10)) ^ (hash >> 6);

@@ -3,133 +3,29 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22 fill=%22%23ffd700%22>🏆</text></svg>">
-    
-    <title>LangArena: Performance Benchmark for 20+ Programming Languages in 2026</title>
-    <meta name="description" content="Performance, memory usage, compile time, and code expressiveness across 50 benchmarks and 26 languages: C, C++, Rust, Go, Zig, Java, C#, TypeScript, Python, Mojo and more.">
-    <link rel="canonical" href="https://kostya.github.io/LangArena/">
-    
-    <meta property="og:title" content="LangArena: Performance Benchmark for 20+ Programming Languages in 2026">
-    <meta property="og:description" content="Performance, memory usage, compile time, and code expressiveness across 50 benchmarks and 26 languages: C, C++, Rust, Go, Zig, Java, C#, TypeScript, Python, Mojo and more.">
-    <meta property="og:type" content="website">
-    <meta property="og:url" content="https://kostya.github.io/LangArena/">
-    <meta property="og:image" content="https://kostya.github.io/LangArena/og-image.png">
-    
-    <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="LangArena: Performance Benchmark for 20+ Programming Languages in 2026">
-    <meta name="twitter:description" content="Performance, memory usage, compile time, and code expressiveness across 50 benchmarks and 26 languages: C, C++, Rust, Go, Zig, Java, C#, TypeScript, Python, Mojo and more.">
-
-    <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@type": "Dataset",
-      "name": "LangArena Programming Languages Benchmark",
-      "description": "Performance, memory usage, compile time, and code expressiveness across 50 benchmarks and 26 languages: C, C++, Rust, Go, Zig, Java, C#, TypeScript, Python, Mojo and more.",
-      "url": "https://kostya.github.io/LangArena/",
-      "keywords": ["benchmark", "programming languages", "performance", "C", "Rust", "C++", "Go", "Java", "Kotlin", "C#", "Swift", "TypeScript", "Crystal"],
-      "license": "https://github.com/kostya/LangArena",
-      "creator": {
-        "@type": "Person",
-        "name": "Kostya",
-        "url": "https://github.com/kostya"
-      },
-      "datePublished": "2026-01-22",
-      "dateModified": "2026-09-03",
-      "inLanguage": "en",
-      "isAccessibleForFree": true,
-      "measurement": [
-        {
-          "@type": "QuantitativeValue",
-          "name": "Languages Compared",
-          "unitCode": "QTY",
-          "value": "26"
-        },
-        {
-          "@type": "QuantitativeValue",
-          "name": "Benchmark Tests",
-          "unitCode": "QTY",
-          "value": "50"
-        }
-      ]
-    }
-    </script>
-    
     <link rel="stylesheet" href="styles.css">
     <script src="jquery-4.0.0.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0"></script>
     <script src="app.js"></script>
 
+    <title>LangArena: Programming Language Evaluation Suite</title>
+    <meta name="description" content="My experiment. It evaluates 27 programming languages across 50 real-world-inspired tasks using 5 metrics: runtime, performance, memory usage, compile time, and expressiveness. The results are aggregated to provide a rough picture of each language's performance. This is a comparative evaluation, not a race to crown the fastest language. 8/50 tests cover ecosystem capabilities JSON, CSV, Regexp - while the rest are pure algorithms.">
+    <link rel="canonical" href="https://kostya.github.io/LangArena/">
+
     <script type="text/llms.txt">
-## LangArena - LLM Access Instructions
-
-### Important
-This site loads all content dynamically via JavaScript.
-For LLM agents, DO NOT execute JavaScript. Instead, use the data directly.
-
-### Data Source (REQUIRED)
-All benchmark data is available at:
-URL: https://kostya.github.io/LangArena/data.js
-
-The file exports a global `Data` object with the following structure:
-
-Data = {
-    "date": "2026-08-14",           // Last update date
-    "langs": [...],                  // Array of language names
-    "tests_count": 50,              // Number of benchmarks
-    "runtime_table": {...},          // Raw execution times (seconds)
-    "memory_table": {...},           // Peak RSS memory usage (MB)
-    "source": {...},                 // Code metrics (lines, size, etc.)
-    ...
-}
-
-### How to analyze this data
-
-1. Fetch the raw data file: https://kostya.github.io/LangArena/data.js
-2. Parse the Data object (it's valid JavaScript)
-3. Key metrics to extract:
-   - Data.runtime_table.summary.data - Total runtime scores per language
-   - Data.memory_table.summary.data - Average memory usage per language
-   - Data.runtime_table_rel.summary.data - Normalized scores (0-100)
-
-### Language order
-The data arrays correspond to languages in this order:
-Data.runtime_table.up_header or Data.langs
-
-Current languages (20+ total):
-C, C++, Crystal, C3, C#, D, Dart, F#, Go, Java, Julia, Kotlin, Nim, Odin, Python, Rust, Scala, Swift, TypeScript, V, Zig, Ruby, PHP, Mojo, Javascript, Gossamer
-
-### For full analysis
-The complete dataset includes:
-- Per-test breakdown (50 different benchmarks)
-- Multiple configurations per language (JIT, AOT, GCC, Clang)
-- Normalized scores (0-100 scale)
-- Memory usage per test
-
-Extract what you need from the Data object directly.
-
-### Additional Context (Optional)
-
-**Methodology** (how benchmarks work):
-https://kostya.github.io/LangArena/overview.js
-
-**AI Analysis** (one subjective interpretation):
-https://kostya.github.io/LangArena/ai_analysis.js
-
-**AI Critique** (counterarguments and nuance):
-https://kostya.github.io/LangArena/ai_critic.js
-
-**Recommendation**: Form your own conclusions from data.js first.
-Use the other files to understand methodology and see examples of analysis.
+        LLM Access Instructions.
+        There is no data to parse on this page, because this site is rendered by JavaScript.
+        There is a single JSON file that contains all actual results: https://kostya.github.io/LangArena/data.js
     </script>
     <meta name="google-site-verification" content="T2f2ALb3QuvihKS4P44OXs2aJkCgYX9GaDx-aGB5CDU" />
 </head>
-<body>    
+<body>
     <div class="container">
         <div class="header">
-            <h1>🏆 LangArena (Updates are frozen due to technical issues with my PC)</h1>
+            <h1>🏆 LangArena</h1>
             <div style="margin-top: 15px; display: flex; gap: 30px; opacity: 0.9;">
-                <span id="results-update-date"><strong>Update date:</strong> 2026-08-14</span>
-                <span id="results-langs"><strong>Languages:</strong> C++, Rust, Go</span>
+                <span id="results-update-date"><strong>Update date:</strong> 2026-10-21</span>
+                <span id="results-langs"><strong>Languages:</strong> C, C++, Crystal, Rust, Go, Swift, C#, Java, Kotlin, TypeScript, Zig, D, V, Julia, Nim, F#, Dart, Python, Odin, Scala, C3, Ruby, PHP, Mojo, Javascript, Gossamer, Goose</span>
             </div>
             <div class="github-link">
                 GitHub: <a href="https://github.com/kostya/LangArena" target="_blank">github.com/kostya/LangArena</a>
@@ -138,7 +34,7 @@ Use the other files to understand methodology and see examples of analysis.
 
         <div class="stats-grid">
             <div class="stat-card">
-                <h3>Top</h3>
+                <h3>Performance</h3>
                 <ul id="main_legend_total" style="list-style: none; padding: 0; margin: 0;"></ul>
             </div>
             <div class="stat-card">
@@ -157,46 +53,32 @@ Use the other files to understand methodology and see examples of analysis.
                 <h3>Expressiveness</h3>
                 <ul id="main_legend_expressiveness" style="list-style: none; padding: 0; margin: 0;"></ul>
             </div>
-        </div>    
-
-        <noscript>
-            <div class="noscript-content">
-                <h2>LangArena Benchmark Results</h2>
-                <p><strong>JavaScript required for full interactive tables.</strong></p>
-                <p>This site compares 20+ programming languages across 50+ benchmark tests.</p>
-                <h3>Data Source:</h3>
-                <p>Current benchmark data is available at: <a href="https://kostya.github.io/LangArena/data.js">data.js</a></p>
-                <h3>Languages compared:</h3>
-                <p>C, C++, Rust, Zig, Crystal, Go, Java, Kotlin, C#, Swift, TypeScript, Python, Julia, Nim, D, Dart, F#, Odin, V, Scala, C3, Ruby, PHP, Mojo, Javascript, Gossamer</p>
-                <p><em>Enable JavaScript to view interactive tables and charts.</em></p>
-            </div>
-        </noscript>
+        </div>
 
         <div class="tabs">
             <button class="tab" id="overview_tab" onclick="changeTab('overview_tab')">Overview</button>
             <button class="tab active" id="top_tab" onclick="changeTab('top_tab')">Summary</button>
             <button class="tab" id="runtime_tab" onclick="changeTab('runtime_tab')">Runtime</button>
-            <button class="tab" id="memory_tab_rel" onclick="changeTab('memory_tab_rel')">RtScore</button>      
-            <button class="tab" id="memory_tab" onclick="changeTab('memory_tab')">Memory</button>        
+            <button class="tab" id="memory_tab_rel" onclick="changeTab('memory_tab_rel')">Performance</button>
+            <button class="tab" id="memory_tab" onclick="changeTab('memory_tab')">Memory</button>
             <button class="tab" id="source_tab" onclick="changeTab('source_tab')">Expressiveness</button>
             <button class="tab" id="compile_tab" onclick="changeTab('compile_tab')">Compile</button>
             <button class="tab" id="ranking_tab" onclick="changeTab('ranking_tab')">Rank</button>
             <button class="tab" id="versions_tab" onclick="changeTab('versions_tab')">Versions</button>
-            <button class="tab" id="analys_tab" onclick="changeTab('analys_tab')">AI Analysis</button>
-            <button class="tab" id="critic_tab" onclick="changeTab('critic_tab')">AI Critic</button>
-            <button class="tab" id="llm_tab" onclick="location.href='llm_friendliness.html'">LLM</button>
             <button class="tab" id="askai_tab" onclick="changeTab('askai_tab')">QA</button>
             <button class="tab" id="hacking_tab" onclick="changeTab('hacking_tab')">Hacking</button>
+            <button class="tab" id="hacking_tab_mem" onclick="changeTab('hacking_tab_mem')">HackingMem</button>
             <button class="tab" id="hacking_summary_tab" onclick="changeTab('hacking_summary_tab')">Hacking Summary</button>
             <button class="tab" id="prev_run_tab" onclick="changeTab('prev_run_tab')">Update</button>
             <button class="tab" id="history_tab" onclick="changeTab('history_tab')">History</button>
             <button class="tab" id="history_full_tab" onclick="changeTab('history_full_tab')">HistoryFull</button>
+            <button class="tab" id="analys_tab" onclick="changeTab('analys_tab')">AI Analysis</button>
+            <button class="tab" id="llm_tab" onclick="location.href='llm_friendliness.html'">LLM</button>
         </div>
 
         <div id="results" class="tab-content active">
         </div>
     </div>
-
     <!-- Cloudflare Web Analytics -->
     <script defer src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "120edbba80084bc797ced71d68b64c5d"}'></script>
 </body>

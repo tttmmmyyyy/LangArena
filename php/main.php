@@ -1067,6 +1067,8 @@ abstract class BufferHashBenchmark extends Benchmark
 
     public function run(int $iteration_id): void
     {
+        $ch = chr(Helper::nextInt(256));
+        $this->data[Helper::nextInt($this->size)] = $ch;
         $this->result_val = ($this->result_val + $this->test()) & 0xFFFFFFFF;
     }
 
@@ -1101,7 +1103,7 @@ class HashSHA256 extends BufferHashBenchmark
 
         for ($i = 0; $i < $len; $i++) {
             $byte = ord($data[$i]);
-            $hashIdx = $i & 7;
+            $hashIdx = $i % 8;
             $hash = $hashes[$hashIdx];
             $hash = ((($hash << 5) & 0xFFFFFFFF) + $hash + $byte) & 0xFFFFFFFF;
             $hash = (($hash + ($hash << 10)) ^ ($hash >> 6)) & 0xFFFFFFFF;

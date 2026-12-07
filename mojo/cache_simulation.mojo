@@ -20,7 +20,7 @@ struct _LRUNode(Copyable):
         pass
 
 
-struct _LRUCache(Movable):
+struct _LRUCache:
     var capacity: Int
     var cache: Dict[String, Pointer[_LRUNode, MutUntrackedOrigin]]
     var head: Optional[Pointer[_LRUNode, MutUntrackedOrigin]]
@@ -141,7 +141,7 @@ struct _LRUCache(Movable):
         return self.size_val
 
 
-struct CacheSimulation(Benchmark, Movable):
+struct CacheSimulation(Benchmark):
     var values_size: Int
     var cache_size: Int
     var cache: _LRUCache

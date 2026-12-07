@@ -2,29 +2,28 @@
 // from the initial constants of SHA-256. Both walk the same buffer, so they share its generation.
 module LangArena.Benchmarks.BufferHash;
 
-import LangArena.Bench::{make, Bench, MakeBench};
+import LangArena.Bench::{Bench, MakeBench};
 import LangArena.Helper::{config_i64, next_int, Rng};
 import Std::{
     Array, I64, String, U32, U8, Array::{empty, fill, push_back, set, to_iter, @, @size}, 
-    Iterator::{fold, map, range, sum}, ToU32::u32, ToU8::u8, 
+    Iterator::{fold, range}, Option::some, ToU32::u32, ToU8::u8, 
     U32::{bit_and, bit_xor, shift_left, shift_right}
 };
 
 _crc32_name : String = "Hash::CRC32";
 _sha256_name : String = "Hash::SHA256";
 
-// Builds the buffer the hashes are taken over.
+// Builds the buffer the hashes are taken over, and returns it with the advanced generator.
 //
 // # Parameters
 // * `size` - Length of the buffer in bytes.
 // * `rng` - The generator the bytes are drawn from.
-_make_data : I64 -> Rng -> Array U8;
+_make_data : I64 -> Rng -> (Array U8, Rng);
 _make_data = |size, rng| (
-    let (data, _) = range(0, size).fold((Array::empty(size), rng), |_, (data, rng)|
+    range(0, size).fold((Array::empty(size), rng), |_, (data, rng)|
         let (byte, rng) = rng.next_int(256);
         (data.push_back(byte.u8), rng)
-    );
-    data
+    )
 );
 
 // The CRC-32 of a buffer, with the reversed polynomial 0xEDB88320.
@@ -75,21 +74,45 @@ _sha256_digest = |data| (
     )
 );
 
-// The benchmark holding the buffer, the hash function under test, and the sum of the hashes taken
-// so far.
+// The benchmark holding the buffer, the hash function under test, the sum of the hashes taken so
+// far, and the generator. Each iteration overwrites one byte of the buffer at random before hashing
+// it, so no two iterations hash the same buffer.
+//
+// # Parameters
+// * `hash` - The hash function to apply to the buffer.
+// * `data` - The buffer to hash.
+// * `total` - The sum of the hashes taken so far.
+// * `rng` - The generator the overwritten bytes and their positions are drawn from.
+_make_bench : (Array U8 -> U32) -> Array U8 -> U32 -> Rng -> Bench;
+_make_bench = |hash, data, total, rng| (
+    let advance = |iterations| (
+        let (data, total, rng) = range(0, iterations).fold((data, total, rng), |_, (data, total, rng)|
+            let (byte, rng) = rng.next_int(256);
+            let (index, rng) = rng.next_int(data.@size);
+            let data = data.set(index, byte.u8);
+            (data, total + hash(data), rng)
+        );
+        _make_bench(hash, data, total, rng)
+    );
+    Bench {
+        run_iters : advance,
+        warmup : advance,
+        // The generator restarts before the measured run, while the buffer and the sum carry on
+        // from where the warm-up left them.
+        reseed : some(|rng| _make_bench(hash, data, total, rng)),
+        checksum : |_| total
+    }
+);
+
+// Builds one of the two benchmarks over a fresh buffer.
 //
 // # Parameters
 // * `name` - Name of the benchmark.
 // * `hash` - The hash function to apply to the buffer.
-// * `data` - The buffer to hash.
-// * `total` - The sum of the hashes taken so far.
-_make_bench : String -> (Array U8 -> U32) -> Array U8 -> U32 -> Bench;
-_make_bench = |name, hash, data, total| Bench::make(
-    |iterations| (
-        let total = total + range(0, iterations).map(|_| hash(data)).sum;
-        _make_bench(name, hash, data, total)
-    ),
-    |_| total
+_entry : String -> (Array U8 -> U32) -> (String, MakeBench);
+_entry = |name, hash| (name, |config, rng|
+    let (data, rng) = _make_data(config.config_i64(name, "size"), rng);
+    _make_bench(hash, data, 0_U32, rng)
 );
 
 // The first four bytes of the digest, read as a little-endian word.
@@ -107,12 +130,8 @@ _sha256_head = |data| (
 
 // The CRC-32 benchmark, as the runner's registry holds it.
 crc32_entry : (String, MakeBench);
-crc32_entry = (_crc32_name, |config, rng|
-    _make_bench(_crc32_name, _crc32, _make_data(config.config_i64(_crc32_name, "size"), rng), 0_U32)
-);
+crc32_entry = _entry(_crc32_name, _crc32);
 
 // The SHA-256-flavoured benchmark, as the runner's registry holds it.
 sha256_entry : (String, MakeBench);
-sha256_entry = (_sha256_name, |config, rng|
-    _make_bench(_sha256_name, _sha256_head, _make_data(config.config_i64(_sha256_name, "size"), rng), 0_U32)
-);
+sha256_entry = _entry(_sha256_name, _sha256_head);

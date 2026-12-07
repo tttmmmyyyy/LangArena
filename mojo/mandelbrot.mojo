@@ -2,7 +2,7 @@ from helper import Helper
 from benchmark import Benchmark, Config
 
 
-struct Mandelbrot(Benchmark, Movable):
+struct Mandelbrot(Benchmark):
     var w: Int
     var h: Int
     var result_data: List[UInt8]
@@ -21,8 +21,7 @@ struct Mandelbrot(Benchmark, Movable):
         var header = (
             String("P4\n") + String(self.w) + " " + String(self.h) + "\n"
         )
-        for b in header.as_bytes():
-            self.result_data.append(b)
+        self.result_data.extend(header.as_bytes())
 
         comptime ITER: Int = 50
         comptime LIMIT: Float64 = 2.0
