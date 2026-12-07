@@ -1,20 +1,16 @@
-from std.python import Python
+from mojo_csv import CsvReader
 from helper import Helper
 from benchmark import Benchmark, Config
 
 
+@fieldwise_init
 struct CsvPoint(Copyable):
     var x: Float64
     var y: Float64
     var z: Float64
 
-    def __init__(out self, x: Float64, y: Float64, z: Float64):
-        self.x = x
-        self.y = y
-        self.z = z
 
-
-struct CsvParse(Benchmark, Movable):
+struct CsvParse(Benchmark):
     var rows: Int
     var _checksum: UInt32
     var data: String
@@ -35,46 +31,30 @@ struct CsvParse(Benchmark, Movable):
             var z = helper.next_float()
             var y = helper.next_float()
 
-            self.data += '"'
-            self.data += "point "
-            self.data += c
-            self.data += '\\n, ""'
-            self.data += String(i % 100)
-            self.data += '"""'
-            self.data += ","
-            self.data += Self._format_f64(x)
-            self.data += ","
-            self.data += ","
-            self.data += Self._format_f64(z)
-            self.data += ","
-            self.data += '"'
-            self.data += "["
-            self.data += "true" if i % 2 == 0 else "false"
-            self.data += "\\n, "
-            self.data += String(i % 100)
-            self.data += "]"
-            self.data += '"'
-            self.data += ","
-            self.data += Self._format_f64(y)
-            self.data += "\n"
+            var flag = "true" if i % 2 == 0 else "false"
+            self.data += String(
+                t'"point {c}\\n, ""{i % 100}""",{Self._format_f64(x)},,'
+                t'{Self._format_f64(z)},"[{flag}\\n, {i % 100}]",'
+                t'{Self._format_f64(y)}\n'
+            )
 
     def run(mut self, iteration_id: Int, mut helper: Helper) raises:
-        var csv_mod = Python.import_module("csv")
-        var io_mod = Python.import_module("io")
-        var builtins = Python.import_module("builtins")
+        var reader = CsvReader(
+            List[String](), col_count=6, has_header=False, num_threads=1
+        )
+        reader.raw = self.data
+        reader.raw_length = reader.raw.byte_length()
+        reader._create_threaded_reader()
+        reader.length = len(reader.elements)
 
-        var reader = csv_mod.reader(io_mod.StringIO(self.data))
-        var rows_list = builtins.list(reader)
+        var points = List[CsvPoint](capacity=self.rows)
 
-        var points = List[CsvPoint]()
-
-        for i in range(Int(py=rows_list.__len__())):
-            var row = rows_list[i]
-            var row_len = Int(py=row.__len__())
-            if row_len >= 6:
-                var x = atof(StringSlice(String(py=row[1])))
-                var z = atof(StringSlice(String(py=row[3])))
-                var y = atof(StringSlice(String(py=row[5])))
+        for row in range(reader.row_count):
+            if reader.col_count >= 6:
+                var offset = row * reader.col_count
+                var x = atof(StringSlice(reader.elements[offset + 1]))
+                var z = atof(StringSlice(reader.elements[offset + 3]))
+                var y = atof(StringSlice(reader.elements[offset + 5]))
 
                 points.append(CsvPoint(x, y, z))
 
@@ -95,9 +75,9 @@ struct CsvParse(Benchmark, Movable):
         var y_avg = y_sum / Float64(count)
         var z_avg = z_sum / Float64(count)
 
-        self._checksum = self._checksum + Helper.checksum_f64(x_avg)
-        self._checksum = self._checksum + Helper.checksum_f64(y_avg)
-        self._checksum = self._checksum + Helper.checksum_f64(z_avg)
+        self._checksum += Helper.checksum_f64(x_avg)
+        self._checksum += Helper.checksum_f64(y_avg)
+        self._checksum += Helper.checksum_f64(z_avg)
 
     def checksum(self) -> UInt32:
         return self._checksum + Helper.checksum_string(self.data)

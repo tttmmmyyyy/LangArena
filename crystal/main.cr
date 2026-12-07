@@ -1,3 +1,7 @@
+{% if flag?(:gc_none) %}
+  require "gcry"
+{% end %}
+
 require "base64"
 require "cryyjson"
 require "json"
@@ -1996,6 +2000,9 @@ class Hash
     end
 
     def run(iteration_id)
+      b = Helper.next_int(256)
+      a = Helper.next_int(@data.size)
+      @data[a] = b.to_u8
       @result &+= test
     end
 
@@ -2015,7 +2022,7 @@ class Hash
         ]
 
         data.each_with_index do |byte, i|
-          hash_idx = i & 7
+          hash_idx = i % 8
           hash = hashes[hash_idx]
           hash = ((hash << 5) &+ hash) &+ byte
           hash = (hash &+ (hash << 10)) ^ (hash >> 6)
@@ -3186,8 +3193,7 @@ module Compress
         current_rank = 0
         prev_char = input[sa[0]]
 
-        n.times do |i|
-          idx = sa[i]
+        sa.each do |idx|
           if input[idx] != prev_char
             current_rank += 1
             prev_char = input[idx]
@@ -3344,10 +3350,8 @@ module Compress
       property is_leaf : Bool
       property left : HuffmanNode?
       property right : HuffmanNode?
-      property index : Int32
 
       def initialize(@frequency : Int32 = 0, @byte_val : UInt8 = 0, @is_leaf : Bool = true)
-        @index = 0
       end
     end
 

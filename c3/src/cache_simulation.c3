@@ -3,8 +3,6 @@ module cache_simulation;
 import benchmark;
 import helper;
 import std::io;
-import std::core::mem;
-import std::core::string;
 import std::collections::map;
 
 struct CacheNode
@@ -98,9 +96,9 @@ fn void cache_remove_oldest(CacheSimulationCache* cache)
 		cache.tail = oldest.prev;
 	}
 
-	mem::free((void*)oldest.key.ptr);
-	mem::free((void*)oldest.value.ptr);
-	mem::free(oldest);
+	free(oldest.key);
+	free(oldest.value);
+	free(oldest);
 	cache.size--;
 }
 
@@ -109,7 +107,7 @@ fn void cache_put(CacheSimulationCache* cache, String key, String value)
 	CacheNode*? node_opt = cache.hash_table.get(key);
 	if (try node = node_opt)
 	{
-		mem::free((void*)node.value.ptr);
+		free(node.value);
 		node.value = value.copy(mem);
 		cache_move_to_front(cache, node);
 		node.timestamp = ++cache.time;
@@ -122,8 +120,14 @@ fn void cache_put(CacheSimulationCache* cache, String key, String value)
 	}
 
 	CacheNode* node = mem::new(CacheNode);
+	defer catch free(node);
+
 	node.key = key.copy(mem);
+	defer catch free(node.key);
+
 	node.value = value.copy(mem);
+	defer catch free(node.value);
+
 	node.timestamp = ++cache.time;
 
 	cache.hash_table.set(node.key, node);
@@ -143,8 +147,20 @@ fn void cache_put(CacheSimulationCache* cache, String key, String value)
 
 fn void cache_free(CacheSimulationCache* cache)
 {
+	if (!cache) return;
+
+	CacheNode* node = cache.head;
+	while (node)
+	{
+		CacheNode* next = node.next;
+		free(node.key);
+		free(node.value);
+		free(node);
+		node = next;
+	}
+
 	cache.hash_table.free();
-	mem::free(cache);
+	free(cache);
 }
 
 struct CacheSimulationData
@@ -162,20 +178,8 @@ fn void cache_simulation_prepare(Benchmark* self)
 	CacheSimulationData* data = (CacheSimulationData*)self.data;
 
 	data.values_size = helper::helper_config_i64(self.name, "values");
-	if (data.values_size <= 0)
-	{
-		data.values_size = 2000;
-	}
-
 	data.cache_size = helper::helper_config_i64(self.name, "size");
-	if (data.cache_size <= 0)
-	{
-		data.cache_size = 1000;
-	}
-
 	data.result_val = 5432;
-	data.hits = 0;
-	data.misses = 0;
 	data.cache = cache_new((usz)data.cache_size);
 }
 
@@ -210,9 +214,9 @@ fn uint cache_simulation_checksum(Benchmark* self)
 	CacheSimulationData* data = (CacheSimulationData*)self.data;
 
 	uint final_result = data.result_val;
-	final_result = (uint)(((long)final_result << 5) + (uint)data.hits);
-	final_result = (uint)(((long)final_result << 5) + (uint)data.misses);
-	final_result = (uint)(((long)final_result << 5) + (uint)data.cache.size);
+	final_result = (final_result << 5) + (uint)data.hits;
+	final_result = (final_result << 5) + (uint)data.misses;
+	final_result = (final_result << 5) + (uint)data.cache.size;
 
 	return final_result;
 }
@@ -232,6 +236,7 @@ fn Benchmark* cache_simulation_create() @cname("CacheSimulation_create") @export
 	Benchmark* bench = benchmark::benchmark_create("Etc::CacheSimulation");
 
 	CacheSimulationData* data = mem::new(CacheSimulationData);
+	data.result_val = 5432;
 
 	bench.data = data;
 	bench.prepare = (PrepareFn)&cache_simulation_prepare;

@@ -1989,6 +1989,8 @@ module HashModule
     end
 
     def run(iteration_id)
+      ch = Helper.next_int(256)
+      @data[Helper.next_int(@size)] = ch
       @result = (@result + test) & 0xFFFFFFFF
     end
 
@@ -2014,7 +2016,7 @@ module HashModule
         ]
 
         data.each_with_index do |byte, i|
-          hash_idx = i & 7
+          hash_idx = i % 8
           hash = hashes[hash_idx]
           hash = ((hash << 5) + hash + byte) & 0xFFFFFFFF
           hash = ((hash + (hash << 10)) ^ (hash >> 6)) & 0xFFFFFFFF
@@ -3277,7 +3279,7 @@ module Compress
         current_rank = 0
         prev_char = input[sa[0]]
 
-        sa.each_with_index do |idx, i|
+        sa.each do |idx|
           if input[idx] != prev_char
             current_rank += 1
             prev_char = input[idx]
@@ -3432,7 +3434,7 @@ module Compress
 
   class HuffEncode < Benchmark
     class HuffmanNode
-      attr_accessor :frequency, :byte_val, :is_leaf, :left, :right, :index
+      attr_accessor :frequency, :byte_val, :is_leaf, :left, :right
 
       def initialize(frequency = 0, byte_val = 0, is_leaf = true)
         @frequency = frequency
@@ -3440,7 +3442,6 @@ module Compress
         @is_leaf = is_leaf
         @left = nil
         @right = nil
-        @index = 0
       end
     end
 

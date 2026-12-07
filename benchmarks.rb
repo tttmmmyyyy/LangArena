@@ -4,7 +4,7 @@
 #
 # Run all `ruby benchmarks.rb`
 # Run only Lang Regex `ruby benchmarks.rb C++`
-# Run only Lang Regex and Test Regex `ruby benchmarks.rb C++ Primes`
+# Run only Lang Regex and Test Regex `ruby benchmarks.rb C++ JSON`
 # Run Prod configs exclude Hack `PROD=1 ruby benchmarks.rb`
 # Run test configs - just to check (faster finished) `TEST=1 ruby benchmarks.rb`
 
@@ -26,6 +26,8 @@ IS_MACOS = RUBY_PLATFORM =~ /darwin/
 START_TIME = Process.clock_gettime(Process::CLOCK_MONOTONIC, :nanosecond)
 
 def dotnet_runtime
+  image_exists = system("docker image inspect langarena:dotnet > /dev/null 2>&1")  
+  return "linux-x64" unless image_exists
   output = `docker compose run --rm -q dotnet dotnet --info | grep RID`.strip
   output =~ /RID:\s*(\S+)/ ? $1 : "linux-x64"
 end
@@ -51,7 +53,7 @@ LANG_MASKS = {
   'c' => ['./c', ['.c', '.h'], ['target', 'deps']],
   'c3' => ['./c3', ['.c3'], ['build']],
   'cpp' => ['./cpp', ['.cpp', '.hpp', '.h', '.cc', '.cxx'], ['target', 'deps']],
-  'golang' => ['./golang', ['.go'], ['target']],
+  'golang' => ['./golang', ['.go'], ['target', 'warmup']],
   'crystal' => ['./crystal', ['.cr'], ['target', 'lib']],
   'ruby' => ['./ruby', ['.rb'], []],
   'rust' => ['./rust', ['.rs'], ['target']],
@@ -73,6 +75,7 @@ LANG_MASKS = {
   'php' => ['./php', ['.php'], []],
   'mojo' => ['./mojo', ['.mojo'], ['.pixi', 'target']],
   'gossamer' => ['./gossamer', ['.gos'], ['target', '.gos-cache']],
+  'goose' => ['./goose', ['.goose'], ['target']],
   'javascript' => ['./javascript', ['.js'], []],
   'fix' => ['./fix', ['.fix'], ['target', '.fixlang']],
 }
@@ -120,7 +123,6 @@ def check_source_files(verbose = false)
       files.each { |f| puts "  #{f}" }
     end
     
-    total_bytes = 0
     content = ''
     
     files.each do |file|
@@ -128,27 +130,24 @@ def check_source_files(verbose = false)
       begin
         data = File.read(full_path, mode: 'rb')
         RECOMPILE_MARKER_FILES[lang] = full_path if data.include?(RECOMPILE_MARKER_0) && !RECOMPILE_MARKER_FILES[lang]
-        total_bytes += data.bytesize
         content << data
       rescue => e
       end
     end
     
-    source_kb = total_bytes / 1024.0
-    gzip_kb = if content.empty?
-      0
-    else
-      Zlib.gzip(content).bytesize / 1024.0
-    end
-    
+    content = content.split("\n", -1).map(&:strip).join("\n")
+
+    source_kb = content.bytesize / 1024.0
+    gzip_kb = Zlib.gzip(content).bytesize / 1024.0
+
     results[lang] = {
       "files" => files,
       "source_kb" => source_kb.round(2),
       "gzip_kb" => gzip_kb.round(2),
-      "lines" => content.split("\n").size
+      "lines" => content.split("\n", -1).size
     }
     
-    puts "Language: #{lang}, Files: #{files.size}, Source: #{source_kb.round(1)}KB, Gzip: #{gzip_kb.round(1)}KB, Boilerplace: #{(source_kb / gzip_kb).round(1)}, Lines: #{content.split("\n").size}"
+    puts "Language: #{lang}, Files: #{files.size}, Source: #{source_kb.round(1)}KB, Gzip: #{gzip_kb.round(1)}KB, Boilerplate: #{(source_kb / gzip_kb).round(1)}, Lines: #{content.split("\n").size}"
   end
 
   RESULTS["source-size-kb"] = results.transform_values { |data| data["source_kb"] }
@@ -246,7 +245,7 @@ class Run
   end
 
   def version
-    s, _, _ = execute_cmd("#{dcr} #{@version_cmd}")
+    s, _, _ = execute_cmd("#{dcr} sh -c '#{@version_cmd}'")
     v = s.strip
     v.gsub("\n", " | ")
   end
@@ -377,17 +376,18 @@ RUNS = [
     deps_cmd: "make -f Makefile_mycc deps",
   ),
 
-  Run.new(
-    name: "C/mycc/QBE/Final", 
-    build_cmd: "make -f Makefile_mycc BACKEND=qbe MODE=final -j",
-    binary_name: "./target/mycc-qbe-final-gcc/benchmark",
-    run_cmd: "./target/mycc-qbe-final-gcc/benchmark", 
-    version_cmd: "mycc --backend qbe --version",
-    dir: "/src/c",
-    container: "mycc",
-    group: :hack,
-    deps_cmd: "make -f Makefile_mycc deps",
-  ),
+  # No used
+  # Run.new(
+  #   name: "C/mycc/QBE/Final", 
+  #   build_cmd: "make -f Makefile_mycc BACKEND=qbe MODE=final -j",
+  #   binary_name: "./target/mycc-qbe-final-gcc/benchmark",
+  #   run_cmd: "./target/mycc-qbe-final-gcc/benchmark", 
+  #   version_cmd: "mycc --backend qbe --version",
+  #   dir: "/src/c",
+  #   container: "mycc",
+  #   group: :hack,
+  #   deps_cmd: "make -f Makefile_mycc deps",
+  # ),
 
   Run.new(
     name: "C/mycc/C-Clang/Final", 
@@ -395,6 +395,30 @@ RUNS = [
     binary_name: "./target/mycc-c-final-clang/benchmark",
     run_cmd: "./target/mycc-c-final-clang/benchmark", 
     version_cmd: "mycc --backend c --version",
+    dir: "/src/c",
+    container: "mycc",
+    group: :hack,
+    deps_cmd: "make -f Makefile_mycc deps",
+  ),
+
+  Run.new(
+    name: "C/mycc/GM", 
+    build_cmd: "make -f Makefile_mycc BACKEND=gm -j",
+    binary_name: "./target/mycc-gm-default-gcc/benchmark",
+    run_cmd: "./target/mycc-gm-default-gcc/benchmark", 
+    version_cmd: "mycc --backend gm --version",
+    dir: "/src/c",
+    container: "mycc",
+    group: :hack,
+    deps_cmd: "make -f Makefile_mycc deps",
+  ),
+
+  Run.new(
+    name: "C/mycc/GM/Final", 
+    build_cmd: "make -f Makefile_mycc BACKEND=gm MODE=final -j",
+    binary_name: "./target/mycc-gm-final-gcc/benchmark",
+    run_cmd: "./target/mycc-gm-final-gcc/benchmark", 
+    version_cmd: "mycc --backend gm --version",
     dir: "/src/c",
     container: "mycc",
     group: :hack,
@@ -412,6 +436,7 @@ RUNS = [
     group: :hack,
     deps_cmd: "make -f Makefile_cproc deps",
   ),
+
 
   # ======================================= C PGO ======================================================
 
@@ -586,6 +611,119 @@ RUNS = [
     deps_cmd: "make deps",
   ),
 
+  Run.new(
+    name: "C++/CppGM",
+    build_cmd: "make -j prod CXX=cppgm",
+    binary_name: "./target/prod/benchmark",
+    run_cmd: "./target/prod/benchmark", 
+    version_cmd: "cppgm --version",
+    dir: "/src/cpp",
+    container: "cppgm",
+    group: :hack,
+    deps_cmd: "make deps",
+  ),
+
+  Run.new(
+    name: "C++/CppGM/Fast",
+    build_cmd: "make -j fast CXX=cppgm",
+    binary_name: "./target/fast/benchmark",
+    run_cmd: "./target/fast/benchmark", 
+    version_cmd: "cppgm --version",
+    dir: "/src/cpp",
+    container: "cppgm",
+    group: :hack,
+    deps_cmd: "make deps",
+  ),
+
+
+  # ======================================= Goose ======================================================
+
+  Run.new(
+    name: "Goose/Clang",
+    build_cmd: "make prod",
+    binary_name: "./target/benchmark",
+    run_cmd: "./target/benchmark",
+    version_cmd: "echo \"$(goose --version), $(cc --version | head -n 1)\"",
+    dir: "/src/goose",
+    container: "goose_clang",
+    group: :prod,
+    deps_cmd: "mkdir -p target",
+  ),
+
+  Run.new(
+    name: "Goose/Clang/Fast",
+    build_cmd: "make fast",
+    binary_name: "./target/fast",
+    run_cmd: "./target/fast",
+    version_cmd: "echo \"$(goose --version), $(cc --version | head -n 1)\"",
+    dir: "/src/goose",
+    container: "goose_clang",
+    group: :hack,
+    deps_cmd: "mkdir -p target",
+  ),
+  
+  # slow
+  # Run.new(
+  #   name: "Goose/Clang/Middle",
+  #   build_cmd: "make middle",
+  #   binary_name: "./target/middle",
+  #   run_cmd: "./target/middle",
+  #   version_cmd: "echo \"$(goose --version), $(cc --version | head -n 1)\"",
+  #   dir: "/src/goose",
+  #   container: "goose_clang",
+  #   group: :hack,
+  #   deps_cmd: "mkdir -p target",
+  # ),
+  
+  Run.new(
+    name: "Goose/GCC",
+    build_cmd: "make prod",
+    binary_name: "./target/benchmark",
+    run_cmd: "./target/benchmark",
+    version_cmd: "echo \"$(goose --version), $(cc --version | head -n 1)\"",
+    dir: "/src/goose",
+    container: "goose_gcc",
+    group: :hack,
+    deps_cmd: "mkdir -p target",
+  ),
+
+  Run.new(
+    name: "Goose/GCC/Fast",
+    build_cmd: "make fast",
+    binary_name: "./target/fast",
+    run_cmd: "./target/fast",
+    version_cmd: "echo \"$(goose --version), $(cc --version | head -n 1)\"",
+    dir: "/src/goose",
+    container: "goose_gcc",
+    group: :hack,
+    deps_cmd: "mkdir -p target",
+  ),
+
+  # slow
+  # Run.new(
+  #   name: "Goose/GCC/Middle",
+  #   build_cmd: "make middle",
+  #   binary_name: "./target/middle",
+  #   run_cmd: "./target/middle",
+  #   version_cmd: "echo \"$(goose --version), $(cc --version | head -n 1)\"",
+  #   dir: "/src/goose",
+  #   container: "goose_gcc",
+  #   group: :hack,
+  #   deps_cmd: "mkdir -p target",
+  # ),
+
+  Run.new(
+    name: "Goose/Go",
+    build_cmd: "sh -c 'goose -O2 --standalone -o target/prod.go --target=go src/main.goose; go build -o target/la_go target/prod.go'",
+    binary_name: "target/la_go",
+    run_cmd: "target/la_go",
+    version_cmd: "echo \"Goose.go $(goose --version), Go $(go version)\"",
+    dir: "/src/goose",
+    container: "goose_go",
+    group: :hack,
+    deps_cmd: "mkdir -p target",
+  ),
+
   # ======================================= Rust ======================================================
   Run.new(
     name: "Rust", 
@@ -639,7 +777,7 @@ RUNS = [
     build_cmd: "sh -c 'cargo build --target wasm32-wasip1 --release; wasm-opt -O3 target/wasm32-wasip1/release/benchmarks.wasm -o target/wasm32-wasip1/release/benchmarks-opt.wasm'", 
     binary_name: "target/wasm32-wasip1/release/benchmarks-opt.wasm", 
     run_cmd: "node node-wasi-runner.js", 
-    version_cmd: "/bin/bash -c 'echo \"Rust->WASM $(rustc --version  | head -n 1), Node $(node --version)\"'",
+    version_cmd: "echo \"Rust->WASM $(rustc --version  | head -n 1), Node $(node --version)\"",
     dir: "/src/rust",
     container: "rust_wasm",
     group: :prod,
@@ -651,7 +789,7 @@ RUNS = [
     build_cmd: "sh -c 'cargo build --target wasm32-wasip1 --release; wasm-opt -O3 target/wasm32-wasip1/release/benchmarks.wasm -o target/wasm32-wasip1/release/benchmarks-opt.wasm'", 
     binary_name: "target/wasm32-wasip1/release/benchmarks-opt.wasm", 
     run_cmd: "wasmtime run target/wasm32-wasip1/release/benchmarks-opt.wasm", 
-    version_cmd: "/bin/bash -c 'echo \"Rust->WASM $(rustc --version  | head -n 1), $(wasmtime --version)\"'",
+    version_cmd: "echo \"Rust->WASM $(rustc --version  | head -n 1), $(wasmtime --version)\"",
     dir: "/src/rust",
     container: "rust_wasm",
     group: :hack,
@@ -663,7 +801,7 @@ RUNS = [
     build_cmd: "sh -c 'cargo build --target wasm32-wasip1 --release; wasm-opt -O3 target/wasm32-wasip1/release/benchmarks.wasm -o target/wasm32-wasip1/release/benchmarks-opt.wasm'", 
     binary_name: "target/wasm32-wasip1/release/benchmarks-opt.wasm", 
     run_cmd: "wasmer run target/wasm32-wasip1/release/benchmarks-opt.wasm", 
-    version_cmd: "/bin/bash -c 'echo \"Rust->WASM $(rustc --version  | head -n 1), $(wasmer --version)\"'",
+    version_cmd: "echo \"Rust->WASM $(rustc --version  | head -n 1), $(wasmer --version)\"",
     dir: "/src/rust",
     container: "rust_wasm",
     group: :hack,
@@ -675,7 +813,7 @@ RUNS = [
     build_cmd: "sh -c 'cargo build --target wasm32-wasip1 --release; wasm-opt -O3 target/wasm32-wasip1/release/benchmarks.wasm -o target/wasm32-wasip1/release/benchmarks-opt.wasm; wasmedge compile target/wasm32-wasip1/release/benchmarks-opt.wasm target/wasm32-wasip1/release/benchmarks-opt-aot.wasm'", 
     binary_name: "target/wasm32-wasip1/release/benchmarks-opt-aot.wasm", 
     run_cmd: "wasmedge --run-mode=aot --dir=. target/wasm32-wasip1/release/benchmarks-opt-aot.wasm", 
-    version_cmd: "/bin/bash -c 'echo \"Rust->WASM $(rustc --version  | head -n 1), $(wasmedge --version | head -n 1)\"'",
+    version_cmd: "echo \"Rust->WASM $(rustc --version  | head -n 1), $(wasmedge --version | head -n 1)\"",
     dir: "/src/rust",
     container: "rust_wasm",
     group: :hack,
@@ -757,6 +895,18 @@ RUNS = [
     dir: "/src/crystal",
     container: "crystal",
     group: :prod,
+    deps_cmd: "mkdir -p target ; shards install",
+  ),
+
+  Run.new(
+    name: "Crystal/GCRY", 
+    build_cmd: "crystal build main.cr -Dgc_none --release -o ./target/bin_crystal_gcry", 
+    binary_name: "./target/bin_crystal_gcry", 
+    run_cmd: "./target/bin_crystal_gcry", 
+    version_cmd: "crystal --version | head -n 1",
+    dir: "/src/crystal",
+    container: "crystal",
+    group: :hack,
     deps_cmd: "mkdir -p target ; shards install",
   ),
 
@@ -1014,19 +1164,21 @@ RUNS = [
     dir: "/src/golang",
     container: "golang",
     group: :prod,
-    deps_cmd: "mkdir -p target",
+    deps_cmd: "mkdir -p target; go mod download; go build -o /tmp/warmup_go warmup/warmup.go",
   ),
-  Run.new(
-    name: "Go/Opt", 
-    build_cmd: "go build -buildvcs=false -a -trimpath -ldflags=\"-s -w -extldflags '-static'\" -tags=\"osusergo,netgo\" -o target/bin_go_opts", 
-    binary_name: "./target/bin_go_opts", 
-    run_cmd: "./target/bin_go_opts", 
-    version_cmd: "go version",
-    dir: "/src/golang",
-    container: "golang",
-    group: :hack,
-    deps_cmd: "mkdir -p target",
-  ),
+
+  # no effect
+  # Run.new(
+  #   name: "Go/Opt", 
+  #   build_cmd: "go build -buildvcs=false -a -trimpath -ldflags=\"-s -w -extldflags '-static'\" -tags=\"osusergo,netgo\" -o target/bin_go_opts", 
+  #   binary_name: "./target/bin_go_opts", 
+  #   run_cmd: "./target/bin_go_opts", 
+  #   version_cmd: "go version",
+  #   dir: "/src/golang",
+  #   container: "golang",
+  #   group: :hack,
+  #   deps_cmd: "mkdir -p target",
+  # ),
 
   # cant compile 
   # Run.new(
@@ -1059,8 +1211,8 @@ RUNS = [
   Run.new(
     name: "C#/JIT", 
     build_cmd: "dotnet build -c Release",
-    binary_name: "./bin/Release/net10.0/Benchmark.dll",
-    run_cmd: "dotnet ./bin/Release/net10.0/Benchmark.dll", 
+    binary_name: "./bin/Release/net11.0/Benchmark.dll",
+    run_cmd: "dotnet ./bin/Release/net11.0/Benchmark.dll", 
     version_cmd: "dotnet --version",
     dir: "/src/csharp",
     container: "dotnet",   
@@ -1165,8 +1317,8 @@ RUNS = [
   Run.new(
     name: "F#/JIT", 
     build_cmd: "dotnet build -c Release",
-    binary_name: "./bin/Release/net10.0/MyFirstFSharpApp.dll",
-    run_cmd: "dotnet ./bin/Release/net10.0/MyFirstFSharpApp.dll", 
+    binary_name: "./bin/Release/net11.0/MyFirstFSharpApp.dll",
+    run_cmd: "dotnet ./bin/Release/net11.0/MyFirstFSharpApp.dll", 
     version_cmd: "dotnet --version",
     dir: "/src/fsharp",
     container: "fsharp",   
@@ -1709,6 +1861,24 @@ RUNS = [
   ),
 
   Run.new(
+    name: "Java/OpenJDK/EA",
+    build_cmd: <<~CMD.chomp,
+      mvn compile package -Pjava-plain -q
+    CMD
+    binary_name: "./target/java-benchmarks-1.0-SNAPSHOT.jar",
+    run_cmd: <<~CMD.chomp,
+      java \
+        -Xmx2g \
+        -jar ./target/java-benchmarks-1.0-SNAPSHOT.jar
+    CMD
+    version_cmd: "java --version",
+    dir: "/src/java",
+    container: "java_ea",
+    group: :hack,
+    deps_cmd: "mvn dependency:resolve; mvn dependency:resolve-plugins",
+  ),
+
+  Run.new(
     name: "Java/OpenJDK/Serial",
     build_cmd: <<~CMD.chomp,
       mvn compile package -Pjava-plain -q
@@ -2064,30 +2234,31 @@ RUNS = [
     CMD
     binary_name: "/src/typescript/target/dist/index.js",
     run_cmd: "node --max-old-space-size=4096 /src/typescript/target/dist/index.js",
-    version_cmd: "/bin/bash -c 'echo \"TCS $(tsc --version), Node $(node --version)\"'",
+    version_cmd: "echo \"TCS $(tsc --version), Node $(node --version)\"",
     dir: "/src/typescript",
     container: "typescript",
     group: :prod,
     deps_cmd: "npm ci",
   ),
 
-  Run.new(
-    name: "TypeScript/Node/Opt",
-    build_cmd: "sh -c 'npm ci --silent && npm run build:run --silent'",
-    binary_name: "/src/typescript/target/dist/index.js",
-    run_cmd: <<~CMD.chomp,
-      node \
-        --max-old-space-size=4096 \
-        --max-semi-space-size=256 \
-        --optimize-for-size \
-        /src/typescript/target/dist/index.js
-    CMD
-    version_cmd: "/bin/bash -c 'echo \"TCS $(tsc --version), Node $(node --version)\"'",
-    dir: "/src/typescript",
-    container: "typescript",
-    group: :hack,
-    deps_cmd: "npm ci",
-  ),
+  # slow
+  # Run.new(
+  #   name: "TypeScript/Node/Opt",
+  #   build_cmd: "sh -c 'npm ci --silent && npm run build:run --silent'",
+  #   binary_name: "/src/typescript/target/dist/index.js",
+  #   run_cmd: <<~CMD.chomp,
+  #     node \
+  #       --max-old-space-size=4096 \
+  #       --max-semi-space-size=256 \
+  #       --optimize-for-size \
+  #       /src/typescript/target/dist/index.js
+  #   CMD
+  #   version_cmd: "echo \"TCS $(tsc --version), Node $(node --version)\"",
+  #   dir: "/src/typescript",
+  #   container: "typescript",
+  #   group: :hack,
+  #   deps_cmd: "npm ci",
+  # ),
 
   # No effect
   # Run.new(
@@ -2169,7 +2340,7 @@ RUNS = [
     version_cmd: "deno --version",
     dir: "/src/typescript",
     container: "typescript-deno",
-    group: :prod,
+    group: :hack,
     deps_cmd: "deno cache --quiet src/index.ts",
   ),
 
@@ -2229,23 +2400,24 @@ RUNS = [
   #   deps_cmd: "deno cache --quiet src/index.ts",
   # ),
 
-  Run.new(
-    name: "TypeScript/Deno/Turbo",
-    build_cmd: "true",
-    binary_name: "/src/typescript/src/index.ts",
-    run_cmd: <<~CMD.chomp,
-      deno run \
-        --allow-all \
-        --v8-flags="--max-old-space-size=4096,--concurrent-recompilation" \
-        --no-check \
-        /src/typescript/src/index.ts
-    CMD
-    version_cmd: "deno --version",
-    dir: "/src/typescript",
-    container: "typescript-deno",
-    group: :hack,
-    deps_cmd: "deno cache --quiet src/index.ts",
-  ),
+  # no effect
+  # Run.new(
+  #   name: "TypeScript/Deno/Turbo",
+  #   build_cmd: "true",
+  #   binary_name: "/src/typescript/src/index.ts",
+  #   run_cmd: <<~CMD.chomp,
+  #     deno run \
+  #       --allow-all \
+  #       --v8-flags="--max-old-space-size=4096,--concurrent-recompilation" \
+  #       --no-check \
+  #       /src/typescript/src/index.ts
+  #   CMD
+  #   version_cmd: "deno --version",
+  #   dir: "/src/typescript",
+  #   container: "typescript-deno",
+  #   group: :hack,
+  #   deps_cmd: "deno cache --quiet src/index.ts",
+  # ),
 
   # ======================================= Python ======================================================
 
@@ -2394,19 +2566,19 @@ RUNS = [
 
   Run.new(
     name: "Ruby/Spinel/Clang", 
-    build_cmd: "spinel main.rb -o target/bin_spinel_clang",
+    build_cmd: "spinel main.rb --int-overflow=wrap -o target/bin_spinel_clang",
     binary_name: "target/bin_spinel_clang",
     run_cmd: "target/bin_spinel_clang", 
     version_cmd: "spinel --version",
     dir: "/src/ruby",
     container: "spinel_clang",
-    group: :hack, 
+    group: :prod, 
     deps_cmd: "mkdir -p target",
   ),
 
   # Run.new(
   #   name: "Ruby/Spinel/Gcc", 
-  #   build_cmd: "spinel main.rb -o target/bin_spinel_gcc",
+  #   build_cmd: "spinel main.rb --int-overflow=wrap -o target/bin_spinel_gcc",
   #   binary_name: "target/bin_spinel_gcc",
   #   run_cmd: "target/bin_spinel_gcc", 
   #   version_cmd: "spinel --version",

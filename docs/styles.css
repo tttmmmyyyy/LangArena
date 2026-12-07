@@ -112,6 +112,7 @@ body {
 .lang_php { background: #8892BF; color: white; }
 .lang_mojo { background: #FF4D00; color: white; }
 .lang_gossamer { background: #38BDF8; color: #000000; }
+.lang_goose { background: #D6CFC7; color: #000000; }
 .lang_js { background: #F7DF1E; color: #000000; }
 .lang_javascript { background: #F7DF1E; color: #000000; }
 
@@ -141,10 +142,17 @@ body {
 .results-table .lang_php { background: #8892BF; color: white; }
 .results-table .lang_mojo { background: #FF4D00; color: white; }
 .results-table .lang_gossamer { background: #38BDF8; color: #000000; }
+.results-table .lang_goose { background: #D6CFC7; color: #000000; }
 .results-table .lang_js { background: #F7DF1E; color: #000000; }
 .results-table .lang_javascript { background: #F7DF1E; color: #000000; }
 
-
+td.speed_bad {
+  background: #000000bf;
+  color: #fff;
+  text-decoration: line-through;
+  text-decoration-color: black;
+  text-decoration-thickness: 1px;
+}
 td.speed_0 { background: #1b5e20e3; font-weight: bold; color: white; }
 td.speed_1 { background: #4caf50aa; }
 td.speed_2 { background: #8bc34aaa; }
@@ -210,7 +218,7 @@ td.speed_9 { background: #b71c1ce0; font-weight: bold; color: white; }
     padding: 15px;
     border-radius: 8px;
     align-items: center;
-    background: #d1e8ee;
+    justify-content: center;
 }
 
 .filter-btn {

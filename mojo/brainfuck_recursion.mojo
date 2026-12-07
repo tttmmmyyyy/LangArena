@@ -31,8 +31,7 @@ struct _BFTape:
 
     def __init__(out self):
         self.pos = 0
-        self.tape = List[UInt8]()
-        self.tape.append(0)
+        self.tape = [0]
 
     def get(self) -> UInt8:
         return self.tape[self.pos]
@@ -114,7 +113,7 @@ struct _BFProgram:
                     _BFProgram._execute(op.loop_ops, tape, result)
 
 
-struct BrainfuckRecursion(Benchmark, Movable):
+struct BrainfuckRecursion(Benchmark):
     var program_text: String
     var warmup_text: String
     var result_val: UInt32

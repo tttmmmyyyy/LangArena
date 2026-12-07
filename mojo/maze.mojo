@@ -13,14 +13,14 @@ struct _MazeCell(Copyable):
     var kind: Int
     var x: Int
     var y: Int
-    var neighbors: List[Tuple[Int, Int]]
+    var neighbors: Array[Tuple[Int, Int], 4]
     var neighbor_count: Int
 
     def __init__(out self, x: Int, y: Int):
         self.kind = MAZE_WALL
         self.x = x
         self.y = y
-        self.neighbors = List[Tuple[Int, Int]](capacity=4)
+        self.neighbors = Array[Tuple[Int, Int], 4](fill=(0, 0))
         self.neighbor_count = 0
 
     def is_walkable(self) -> Bool:
@@ -30,18 +30,12 @@ struct _MazeCell(Copyable):
             or self.kind == MAZE_FINISH
         )
 
-    def is_wall(self) -> Bool:
-        return self.kind == MAZE_WALL
-
-    def is_space(self) -> Bool:
-        return self.kind == MAZE_SPACE
-
     def reset(mut self):
         if self.kind == MAZE_SPACE:
             self.kind = MAZE_WALL
 
 
-struct AStarEntry(Comparable, Copyable, Movable):
+struct AStarEntry(Comparable, Copyable):
     var priority: Int
     var vertex: Int
 
@@ -58,7 +52,7 @@ struct AStarEntry(Comparable, Copyable, Movable):
         return self.priority == other.priority and self.vertex == other.vertex
 
 
-struct MazeGenerator(Benchmark, Movable):
+struct MazeGenerator(Benchmark):
     var w: Int
     var h: Int
     var cells: List[List[_MazeCell]]
@@ -109,13 +103,10 @@ struct MazeGenerator(Benchmark, Movable):
                 if x == 0 or y == 0 or x == self.w - 1 or y == self.h - 1:
                     cell.kind = MAZE_BORDER
                 else:
-                    cell.neighbors = List[Tuple[Int, Int]](capacity=4)
-                    cell.neighbor_count = 0
-
-                    cell.neighbors.append((y - 1, x))
-                    cell.neighbors.append((y + 1, x))
-                    cell.neighbors.append((y, x + 1))
-                    cell.neighbors.append((y, x - 1))
+                    cell.neighbors[0] = (y - 1, x)
+                    cell.neighbors[1] = (y + 1, x)
+                    cell.neighbors[2] = (y, x + 1)
+                    cell.neighbors[3] = (y, x - 1)
                     cell.neighbor_count = 4
 
                     for _ in range(4):
@@ -154,25 +145,13 @@ struct MazeGenerator(Benchmark, Movable):
         self.cells[self.finish_y][self.finish_x].kind = MAZE_FINISH
 
     def _generate(mut self):
-        var start_neighbors = self.cells[self.start_y][
-            self.start_x
-        ].neighbors.copy()
-
         for i in range(4):
-            var neighbor = start_neighbors[i]
-            var ny = neighbor[0]
-            var nx = neighbor[1]
+            var ny, nx = self.cells[self.start_y][self.start_x].neighbors[i]
             if self.cells[ny][nx].kind == MAZE_WALL:
                 self._dig(ny, nx)
 
-        var finish_neighbors = self.cells[self.finish_y][
-            self.finish_x
-        ].neighbors.copy()
-
         for i in range(4):
-            var neighbor = finish_neighbors[i]
-            var ny = neighbor[0]
-            var nx = neighbor[1]
+            var ny, nx = self.cells[self.finish_y][self.finish_x].neighbors[i]
             if self.cells[ny][nx].kind == MAZE_WALL:
                 self._ensure_open_finish(ny, nx)
 
@@ -181,16 +160,12 @@ struct MazeGenerator(Benchmark, Movable):
         stack.append((start_y, start_x))
 
         while len(stack) > 0:
-            var pos = stack.pop()
-            var y = pos[0]
-            var x = pos[1]
+            var y, x = stack.pop()
 
             var walkable_count = 0
 
             for i in range(4):
-                var neighbor = self.cells[y][x].neighbors[i]
-                var ny = neighbor[0]
-                var nx = neighbor[1]
+                var ny, nx = self.cells[y][x].neighbors[i]
                 if self.cells[ny][nx].is_walkable():
                     walkable_count += 1
 
@@ -200,9 +175,7 @@ struct MazeGenerator(Benchmark, Movable):
             self.cells[y][x].kind = MAZE_SPACE
 
             for i in range(4):
-                var neighbor = self.cells[y][x].neighbors[i]
-                var ny = neighbor[0]
-                var nx = neighbor[1]
+                var ny, nx = self.cells[y][x].neighbors[i]
                 if self.cells[ny][nx].kind == MAZE_WALL:
                     stack.append((ny, nx))
 
@@ -212,9 +185,7 @@ struct MazeGenerator(Benchmark, Movable):
         var walkable_count = 0
 
         for i in range(4):
-            var neighbor = self.cells[y][x].neighbors[i]
-            var ny = neighbor[0]
-            var nx = neighbor[1]
+            var ny, nx = self.cells[y][x].neighbors[i]
             if self.cells[ny][nx].is_walkable():
                 walkable_count += 1
 
@@ -222,14 +193,12 @@ struct MazeGenerator(Benchmark, Movable):
             return
 
         for i in range(4):
-            var neighbor = self.cells[y][x].neighbors[i]
-            var ny = neighbor[0]
-            var nx = neighbor[1]
+            var ny, nx = self.cells[y][x].neighbors[i]
             if self.cells[ny][nx].kind == MAZE_WALL:
                 self._ensure_open_finish(ny, nx)
 
 
-struct MazeBFS(Benchmark, Movable):
+struct MazeBFS(Benchmark):
     var generator: MazeGenerator
     var result: UInt32
     var path: List[Tuple[Int, Int]]
@@ -278,17 +247,15 @@ struct MazeBFS(Benchmark, Movable):
         ty: Int,
     ) -> List[Tuple[Int, Int]]:
         if sx == tx and sy == ty:
-            var r = List[Tuple[Int, Int]]()
-            r.append((sx, sy))
-            return r^
+            return [(sx, sy)]
 
-        var visited = List[List[Bool]]()
+        var visited = List[List[Bool]](capacity=maze.h)
         for _ in range(maze.h):
             var row = List[Bool](length=maze.w, fill=False)
             visited.append(row^)
 
-        var queue = List[Int]()
-        var path_nodes = List[Tuple[Int, Int, Int]]()
+        var queue = List[Int](capacity=maze.w * maze.h)
+        var path_nodes = List[Tuple[Int, Int, Int]](capacity=maze.w * maze.h)
 
         visited[sy][sx] = True
         path_nodes.append((sx, sy, -1))
@@ -298,29 +265,22 @@ struct MazeBFS(Benchmark, Movable):
         while q_idx < len(queue):
             var path_id = queue[q_idx]
             q_idx += 1
-            var cur = path_nodes[path_id]
-            var cx = cur[0]
-            var cy = cur[1]
+            var cx, cy, _ = path_nodes[path_id]
 
             ref cell = maze.cells[cy][cx]
 
             for i in range(cell.neighbor_count):
-                var neighbor_coords = cell.neighbors[i]
-                var ny = neighbor_coords[0]
-                var nx = neighbor_coords[1]
+                var ny, nx = cell.neighbors[i]
 
                 if nx == tx and ny == ty:
-                    var result = List[Tuple[Int, Int]]()
-                    result.append((tx, ty))
+                    var result: List[Tuple[Int, Int]] = [(tx, ty)]
                     var current = path_id
                     while current >= 0:
                         var p = path_nodes[current]
                         result.append((p[0], p[1]))
                         current = p[2]
-                    var reversed_result = List[Tuple[Int, Int]]()
-                    for i in range(len(result) - 1, -1, -1):
-                        reversed_result.append(result[i])
-                    return reversed_result^
+                    result.reverse()
+                    return result^
 
                 if maze.cells[ny][nx].is_walkable() and not visited[ny][nx]:
                     visited[ny][nx] = True
@@ -330,7 +290,7 @@ struct MazeBFS(Benchmark, Movable):
         return List[Tuple[Int, Int]]()
 
 
-struct MazeAStar(Benchmark, Movable):
+struct MazeAStar(Benchmark):
     var generator: MazeGenerator
     var result: UInt32
     var path: List[Tuple[Int, Int]]
@@ -389,9 +349,7 @@ struct MazeAStar(Benchmark, Movable):
         ty: Int,
     ) -> List[Tuple[Int, Int]]:
         if sx == tx and sy == ty:
-            var r = List[Tuple[Int, Int]]()
-            r.append((sx, sy))
-            return r^
+            return [(sx, sy)]
 
         var size = maze.w * maze.h
         var start_idx = sy * maze.w + sx
@@ -421,10 +379,8 @@ struct MazeAStar(Benchmark, Movable):
                     result.append((cx, cy))
                     cur_idx = came_from[cur_idx]
 
-                var reversed_result = List[Tuple[Int, Int]]()
-                for i in range(len(result) - 1, -1, -1):
-                    reversed_result.append(result[i])
-                return reversed_result^
+                result.reverse()
+                return result^
 
             var cy = current_idx // maze.w
             var cx = current_idx % maze.w
@@ -433,10 +389,7 @@ struct MazeAStar(Benchmark, Movable):
             ref cell = maze.cells[cy][cx]
 
             for i in range(cell.neighbor_count):
-                var neighbor_coords = cell.neighbors[i]
-                var ny = neighbor_coords[0]
-                var nx = neighbor_coords[1]
-
+                var ny, nx = cell.neighbors[i]
                 if not maze.cells[ny][nx].is_walkable():
                     continue
 

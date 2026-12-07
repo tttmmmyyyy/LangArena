@@ -5,18 +5,8 @@ from benchmark import Benchmark, Config
 def generate_pair_strings(
     mut helper: Helper, n: Int, m: Int
 ) -> List[Tuple[String, String]]:
-    var pairs = List[Tuple[String, String]]()
-    var chars = List[String]()
-    chars.append("a")
-    chars.append("b")
-    chars.append("c")
-    chars.append("d")
-    chars.append("e")
-    chars.append("f")
-    chars.append("g")
-    chars.append("h")
-    chars.append("i")
-    chars.append("j")
+    var pairs = List[Tuple[String, String]](capacity=n)
+    var chars = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"]
 
     for _ in range(n):
         var len1 = helper.next_int(m) + 4
@@ -30,12 +20,12 @@ def generate_pair_strings(
         for _ in range(len2):
             str2 += chars[helper.next_int(10)]
 
-        pairs.append((str1, str2))
+        pairs.append((str1^, str2^))
 
     return pairs^
 
 
-struct DistanceJaro(Benchmark, Movable):
+struct DistanceJaro(Benchmark):
     var count: Int
     var size: Int
     var pairs: List[Tuple[String, String]]
@@ -54,11 +44,10 @@ struct DistanceJaro(Benchmark, Movable):
         self.pairs = generate_pair_strings(helper, self.count, self.size)
 
     def run(mut self, iteration_id: Int, mut helper: Helper) raises:
-        for i in range(len(self.pairs)):
-            var pair = self.pairs[i]
+        for pair in self.pairs:
             self.result += UInt32(Self.jaro(pair[0], pair[1]) * 1000)
 
-    def checksum(mut self) -> UInt32:
+    def checksum(self) -> UInt32:
         return self.result
 
     @staticmethod
@@ -114,7 +103,7 @@ struct DistanceJaro(Benchmark, Movable):
         ) / 3.0
 
 
-struct DistanceNGram(Benchmark, Movable):
+struct DistanceNGram(Benchmark):
     var count: Int
     var size: Int
     var pairs: List[Tuple[String, String]]
@@ -133,8 +122,7 @@ struct DistanceNGram(Benchmark, Movable):
         self.pairs = generate_pair_strings(helper, self.count, self.size)
 
     def run(mut self, iteration_id: Int, mut helper: Helper) raises:
-        for i in range(len(self.pairs)):
-            var pair = self.pairs[i]
+        for pair in self.pairs:
             self.result += UInt32(Self.ngram(pair[0], pair[1]) * 1000)
 
     def checksum(mut self) -> UInt32:

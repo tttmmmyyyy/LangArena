@@ -2,11 +2,11 @@ from helper import Helper
 from benchmark import Benchmark, Config
 
 
-struct _Graph(Movable):
+struct _Graph:
     var vertices: Int
     var adj: List[List[Int]]
 
-    def __init__(out self, vertices: Int, jumps: Int, jump_len: Int):
+    def __init__(out self, vertices: Int):
         self.vertices = vertices
         self.adj = List[List[Int]]()
         for _ in range(vertices):
@@ -31,7 +31,7 @@ struct _Graph(Movable):
                     self.add_edge(v, u)
 
 
-struct AStarEntry(Comparable, Copyable, Movable):
+struct AStarEntry(Comparable, Copyable):
     var priority: Int
     var vertex: Int
 
@@ -48,7 +48,7 @@ struct AStarEntry(Comparable, Copyable, Movable):
         return self.priority == other.priority and self.vertex == other.vertex
 
 
-struct GraphBFS(Benchmark, Movable):
+struct GraphBFS(Benchmark):
     var graph: _Graph
     var result: UInt32
     var jumps: Int
@@ -58,7 +58,7 @@ struct GraphBFS(Benchmark, Movable):
         var vertices = config.get_i64("Graph::BFS", "vertices")
         self.jumps = config.get_i64("Graph::BFS", "jumps")
         self.jump_len = config.get_i64("Graph::BFS", "jump_len")
-        self.graph = _Graph(vertices, self.jumps, self.jump_len)
+        self.graph = _Graph(vertices)
         self.result = 0
 
     def class_name(self) -> String:
@@ -82,7 +82,7 @@ struct GraphBFS(Benchmark, Movable):
             return 0
 
         var visited = List[Bool](length=graph.vertices, fill=False)
-        var queue = List[Tuple[Int, Int]]()
+        var queue = List[Tuple[Int, Int]](capacity=graph.vertices)
         queue.append((start, 0))
         visited[start] = True
 
@@ -103,7 +103,7 @@ struct GraphBFS(Benchmark, Movable):
         return -1
 
 
-struct GraphDFS(Benchmark, Movable):
+struct GraphDFS(Benchmark):
     var graph: _Graph
     var result: UInt32
     var jumps: Int
@@ -113,7 +113,7 @@ struct GraphDFS(Benchmark, Movable):
         var vertices = config.get_i64("Graph::DFS", "vertices")
         self.jumps = config.get_i64("Graph::DFS", "jumps")
         self.jump_len = config.get_i64("Graph::DFS", "jump_len")
-        self.graph = _Graph(vertices, self.jumps, self.jump_len)
+        self.graph = _Graph(vertices)
         self.result = 0
 
     def class_name(self) -> String:
@@ -137,14 +137,11 @@ struct GraphDFS(Benchmark, Movable):
             return 0
 
         var visited = List[Bool](length=graph.vertices, fill=False)
-        var stack = List[Tuple[Int, Int]]()
-        stack.append((start, 0))
+        var stack: List[Tuple[Int, Int]] = [(start, 0)]
         var best_path = 2147483647
 
         while len(stack) > 0:
-            var last = len(stack) - 1
-            var cur = stack[last]
-            _ = stack.pop()
+            var cur = stack.pop()
             var v = cur[0]
             var dist = cur[1]
 
@@ -164,7 +161,7 @@ struct GraphDFS(Benchmark, Movable):
         return best_path
 
 
-struct GraphAStar(Benchmark, Movable):
+struct GraphAStar(Benchmark):
     var graph: _Graph
     var result: UInt32
     var jumps: Int
@@ -174,7 +171,7 @@ struct GraphAStar(Benchmark, Movable):
         var vertices = config.get_i64("Graph::AStar", "vertices")
         self.jumps = config.get_i64("Graph::AStar", "jumps")
         self.jump_len = config.get_i64("Graph::AStar", "jump_len")
-        self.graph = _Graph(vertices, self.jumps, self.jump_len)
+        self.graph = _Graph(vertices)
         self.result = 0
 
     def class_name(self) -> String:

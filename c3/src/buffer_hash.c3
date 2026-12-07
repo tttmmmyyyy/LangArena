@@ -3,8 +3,6 @@ module hash_bench;
 import benchmark;
 import helper;
 import std::io;
-import std::core::mem;
-import std::core::string;
 
 struct BufferHashBaseData
 {
@@ -32,7 +30,7 @@ fn void buffer_hash_base_cleanup(BufferHashBaseData* data)
 {
 	if (data.data)
 	{
-		mem::free(data.data);
+		free(data.data);
 		data.data = null;
 	}
 }
@@ -48,15 +46,15 @@ fn uint buffer_hash_sha256_digest(char[] data)
 
 	for (usz i = 0; i < data.len; i++)
 	{
-		uint hash_idx = (uint)(i & 7);
-		uint* hash    = &hashes[hash_idx];
+		uint hash_idx = (uint)(i % 8);
+		uint hash     = hashes[hash_idx];
 
-		uint temp = (*hash << 5) + *hash;
-		temp = temp + (uint)(char)data[i];
-		*hash = temp;
+		uint temp = (hash << 5) + hash;
+		temp = temp + (uint)data[i];
+		hash = temp;
 
-		temp = *hash + (*hash << 10);
-		*hash = temp ^ (*hash >> 6);
+		temp = hash + (hash << 10);
+		hashes[hash_idx] = temp ^ (hash >> 6);
 	}
 
 	char[32] result;
@@ -68,8 +66,7 @@ fn uint buffer_hash_sha256_digest(char[] data)
 		result[i * 4 + 3] = (char)hashes[i];
 	}
 
-	return (uint)(char)result[0] | ((uint)(char)result[1] << 8) | ((uint)(char)result[2] << 16)
-		| ((uint)(char)result[3] << 24);
+	return (uint)result[0] | ((uint)result[1] << 8) | ((uint)result[2] << 16) | ((uint)result[3] << 24);
 }
 
 fn void buffer_hash_sha256_prepare(Benchmark* self)
@@ -81,9 +78,10 @@ fn void buffer_hash_sha256_prepare(Benchmark* self)
 fn void buffer_hash_sha256_run(Benchmark* self, int iteration_id)
 {
 	BufferHashSHA256Data* data = (BufferHashSHA256Data*)self.data;
-
+	char ch                    = (char)helper::helper_next_int(256);
+	data.base.data[helper::helper_next_int((uint)data.base.size_val)] = ch;
 	uint hash_result = buffer_hash_sha256_digest(data.base.data[:data.base.size_val]);
-	data.base.result_val = (uint)(data.base.result_val + hash_result);
+	data.base.result_val = data.base.result_val + hash_result;
 }
 
 fn uint buffer_hash_sha256_checksum(Benchmark* self)
@@ -124,7 +122,7 @@ fn uint buffer_hash_crc32_digest(char[] data)
 
 	foreach (b : data)
 	{
-		crc = crc ^ (uint)(char)b;
+		crc = crc ^ (uint)b;
 		for (int j = 0; j < 8; j++)
 		{
 			if (crc & 1)
@@ -149,7 +147,8 @@ fn void buffer_hash_crc32_prepare(Benchmark* self)
 fn void buffer_hash_crc32_run(Benchmark* self, int iteration_id)
 {
 	BufferHashCRC32Data* data = (BufferHashCRC32Data*)self.data;
-
+	char ch                   = (char)helper::helper_next_int(256);
+	data.base.data[helper::helper_next_int((uint)data.base.size_val)] = ch;
 	uint crc_result = buffer_hash_crc32_digest(data.base.data[:data.base.size_val]);
 	data.base.result_val += crc_result;
 }

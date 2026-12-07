@@ -54,6 +54,8 @@ class Gen
       @runs_prod &= @j["#{@tests[0]}-runtime"].keys
       @runs_all &= @j["#{@tests[0]}-runtime"].keys
     end
+
+    calc_anchors
   end
 
   def all_langs
@@ -85,85 +87,70 @@ class Gen
     <br>
     <strong>Important:</strong> The reported time represents <strong>pure benchmark execution time only</strong>. For JIT-based languages (Java, C#, JavaScript, Julia), a dedicated warmup phase was performed before timing to ensure fair comparison and eliminate JIT compilation overhead from measurements.<br>
     <br>
-    <strong>Matmul::Single</strong> — single-threaded naive matrix multiplication.<br>
-    <strong>Matmul::T4/T8/T16</strong> — multi-threaded versions (4/8/16 threads).<br>
+    <strong>Matmul::Single</strong> - single-threaded naive matrix multiplication.<br>
+    <strong>Matmul::T4/T8/T16</strong> - multi-threaded versions (4/8/16 threads).<br>
     <br>
-    Heatmap visualization: greener = faster, redder = slower (relative performance within each benchmark).
-
-<div style="background: #fff3cd; border-left: 4px solid #ffc107; padding: 10px 15px; margin: 10px 0; border-radius: 4px;">
-  <strong>Note on <code>Mojo</code>:</strong> this is a young language, and many tests use Python interop instead of native implementations, simply because I can't compile libraries for JSON, Regex, Csv or implement certain tasks better due to missing language features. Performance is still very raw.
-</div>
-<div style="background: #fff3cd; border-left: 4px solid #ffc107; padding: 10px 15px; margin: 10px 0; border-radius: 4px;">
-  <strong>Note on <code>Go</code>:</strong> Go suffers from regex benchmarks — see my <a href="https://www.reddit.com/r/golang/comments/1rr2evh/why_is_gos_regex_so_slow/">post</a> on this.
-</div>
+    Heatmap visualization: greener = faster, redder = slower (relative performance within each benchmark), black = incomparable.
     DESC
 
     t
   end
 
+  def calc_anchors
+    fast_runs = %w{C/Gcc C++/G++ Rust Zig D/LDC Crystal}
+
+    h = {}
+
+    @tests.each do |test|
+      min = 100000000
+      max = -10000000
+      fast = []
+      all = []
+
+      @runs_all.each do |run|
+        r = @j["#{test}-runtime"][run]
+        max = r if r > max
+        min = r if r < min
+        fast << r if fast_runs.include?(run)
+        all << r
+      end
+
+      avg = all.sum.fdiv(all.size)
+      fast_r = fast.sum.fdiv(fast.size)
+      h[test] = {min: min.round(3), fast: fast_r.round(3), avg: avg.round(3), max: max.round(3)}
+    end
+    @anchors = h
+  end
+
+  def performance(test_name, v)
+    a = @anchors[test_name]
+    if v <= a[:min]
+          100.0
+        elsif v <= a[:fast]
+          100 - ((v - a[:min]) / (a[:fast] - a[:min])) * 10
+        elsif v <= a[:avg]
+          90 - ((v - a[:fast]) / (a[:avg] - a[:fast])) * 40
+        else
+          if v >= a[:max] * 0.99
+            0.0
+          else
+            ratio = (v - a[:avg]) / (a[:max] - a[:avg])
+            50 - 50 * ratio
+          end
+        end
+  end
+
   def runtime_table_rel(runs = @runs_prod)
-    fullt = main_table('runtime', @runs_all)
     t = main_table('runtime', runs)
     m = t[:map]
     new_m = []
     
-    best_runs = %w{C/Gcc C++/G++ Rust Zig D/LDC Crystal}
-    rel_indexes = best_runs.map { |name| fullt[:up_header].index(name) }
-
-    avg1 = []
-    fullt[:map].each do |line|
-      sum = 0.0
-      rel_indexes.each do |ri|
-        sum += line[ri]
-      end
-      avg1 << sum / rel_indexes.size
-    end
-
-    # print "Shifts: "
-    # p t[:left_header].zip(avg1.map { |v| v.round(2) }).sort_by { |(run, v)| -v }
-
-    mins = []
-    avg2 = []
-    maxs = []
-
-    m.each do |line|
-      sum = 0.0
-      min = 10000000.0
-      max = 0
-      t[:up_header].size.times do |ri|
-        sum += line[ri]
-
-        if line[ri] < min
-          min = line[ri]
-        end
-        if line[ri] > max
-          max = line[ri]
-        end
-      end
-      mins << min
-      avg2 << sum / t[:up_header].size
-      maxs << max
-    end
-
-    new_m = []
     summaries = Array.new(runs.size, 0.0)
     m.each_with_index do |line, i|
+      test_name = t[:left_header][i]
       j = 0
       d = line.map do |v|
-        point = if v <= mins[i]
-          100.0
-        elsif v <= avg1[i]
-          100 - ((v - mins[i]) / (avg1[i] - mins[i])) * 10
-        elsif v <= avg2[i]
-          90 - ((v - avg1[i]) / (avg2[i] - avg1[i])) * 40
-        else
-          if v >= maxs[i] * 0.99
-            0.0
-          else
-            ratio = (v - avg2[i]) / (maxs[i] - avg2[i])
-            50 - 50 * ratio
-          end
-        end
+        point = performance(test_name, v)
         summaries[j] += point
         j += 1
         point
@@ -250,7 +237,22 @@ Heatmap: greener = faster, redder = slower.
       summary['data'] = summaries.map { |s| s / @tests.size }.map { |v| format_float v }
     end
 
-    {map: m, up_header: runs, left_header: @tests, summary: summary, lang: :up, first_row: "Test"}
+    knows_bads = [
+    ]
+
+    bads = Hash.new { |h, k| h[k] = [] } 
+
+    @tests.each_with_index do |test, tindex|
+      runs.each_with_index do |run, index|
+        if knows_bads.include?([_lang_for(run), test])
+          bads[tindex] << index
+        end
+      end
+    end
+
+    res = {map: m, up_header: runs, left_header: @tests, summary: summary, lang: :up, first_row: "Test"}
+    res[:bads] = bads unless bads.empty?
+    res
   end
 
   def source
@@ -274,32 +276,31 @@ Heatmap: greener = faster, redder = slower.
       lines = @j["source-lines-count"][lang]
       bcf = sz / gsz.to_f / avg_bcf
       lcf = lines / avg_lines
-      cf = bcf * (lcf ** 1.5)
+      cf = bcf * (lcf ** 1)
       pc = -((cf - 1.0) * 100).round(1)
 
-      m << [lang, sz.round(1), gsz.round(1), lines, (sz / gsz.to_f).round(2), bcf.round(3), lcf.round(3), cf.round(3), pc]
+      m << [_to_lang(lang), sz.round(1), gsz.round(1), lines, (sz / gsz.to_f).round(2), bcf.round(3), lcf.round(3), cf.round(3), pc]
     end
 
     m.sort_by! { |arr| -arr[-1] }
 
     left_header = m.map { |arr| arr[0] }
-    stars = _assign_stars(m.map { |arr| -arr[-1]})
-
-    m.each_with_index { |arr, index| arr.shift; arr.append(_star_str stars[index]) }
-
+    m.each_with_index { |arr, index| arr.shift }
+    
     desc = <<-DESC
 This table compares how concisely different programming languages express the same program.
 <br><br>
-• <strong>Boilerplate</strong> = source / gzip — lower means less redundant code<br>
+• <strong>Size</strong> = source size with stripped lines<br>
+• <strong>Gzip Size</strong> = gzipped Size<br>
+• <strong>Boilerplate</strong> = size / gzip - lower means less redundant code<br>
 • <strong>Boilerplate vs Avg</strong> = relative to average language (1.0 = average)<br>
 • <strong>Lines vs Avg</strong> = line count relative to average (1.0 = average)<br>
-• <strong>Expressiveness Score</strong> = overall conciseness - (Boilerplate vs Avg) × (Lines vs Avg)<sup>1.5</sup> — lower is better<br>
+• <strong>Expressiveness Score</strong> = (Boilerplate vs Avg) * (Lines vs Avg) - lower is better<br>
 • <strong>Expressiveness vs Avg, %</strong> = how much better/worse than average language.<br>
-• <strong>Award stars</strong> = overall rating (5★ = most expressive, 1★ = most verbose)
 <br><br>
     DESC
 
-    {map: m, up_header: ["Size, kb", "Gzip Size, kb", "Lines Count", "Boilerplate", "Boilerplate vs Avg", "Lines vs Avg", "Expressiveness Score", "Expressiveness vs Avg, %", "Award"], left_header: left_header, lang: :left, description: desc, first_row: "Lang"}
+    {map: m, up_header: ["Size, kb", "Gzip Size, kb", "Lines Count", "Boilerplate", "Boilerplate vs Avg", "Lines vs Avg", "Expressiveness Score", "Expressiveness vs Avg, %"], left_header: left_header, lang: :left, description: desc, first_row: "Lang"}
   end
 
   def versions
@@ -360,6 +361,9 @@ This table compares how concisely different programming languages express the sa
     • If UserTime >> WallTime - build uses parallel compilation (good!)<br>
     • If UserTime == WallTime - build is mostly single-threaded<br>
     • If SysTime is high - likely I/O or network activity<br>
+
+    <br>
+    Note on UserTime: in some cases it may be inaccurate because of fork-like build systems (C#, F#).
     DESC
 
     header = [
@@ -763,7 +767,7 @@ DESC
     up_header << "Expressiveness"
     s = source
     runs.each do |run|
-      left_index = s[:left_header].index(_lang_for run)
+      left_index = s[:left_header].index(_to_lang run)
       up_index = s[:up_header].index("Expressiveness vs Avg, %")
       result[_lang_for run] << s[:map][left_index][up_index]
     end
@@ -808,7 +812,7 @@ DESC
       next if runs.empty?
       res[lang] = main_table(key, runs)
       desc = <<-DESC
-This table shows special "hacked" configurations — excluded from official rankings. <br>
+This table shows special "hacked" configurations - excluded from official rankings. <br>
 Shows how optimization flags affect performance. <br>
 Hacked configs marked with <strong>-Hack</strong> suffix.<br><br>
 DESC
@@ -877,32 +881,37 @@ DESC
 
     runs.each do |run|
       runtime = 0.0
+      mem = 0.0
       cnt = 0
 
       @tests.each do |test|
         runtime += @j["#{test}-runtime"][run]
+        mem += @j["#{test}-mem-mb"][run]
         cnt += 1
       end
 
       res[_lang_for(run)] ||= {}
-      res[_lang_for(run)][run] = [[@j['date'], format_float(runtime)]]
+      res[_lang_for(run)][run] = [[@j['date'], format_float(runtime), format_float(mem / @tests.size), format_float(@j["compile-time-cold"][run]), format_float(@j["compile-time-incremental"][run])]]
 
       hist_log = []
       HISTORY.each do |hj|
         runtime2 = 0.0
+        mem2 = 0.0
 
         use_old_cnt = 0
         @tests.each do |test|
           if (rt = hj["#{test}-runtime"]) && rt[run]
             runtime2 += rt[run]
+            mem2 += hj["#{test}-mem-mb"][run]
           else
             use_old_cnt += 1
             runtime2 += @j["#{test}-runtime"][run]
+            mem2 += @j["#{test}-mem-mb"][run]
           end
         end
 
         if use_old_cnt < 10
-          res[_lang_for(run)][run].unshift [hj['date'], format_float(runtime2)]
+          res[_lang_for(run)][run].unshift [hj['date'], format_float(runtime2), format_float(mem2 / @tests.size), format_float(hj["compile-time-cold"][run]), format_float(hj["compile-time-incremental"][run])]
         end
       end
       puts "History for #{run}: #{res[_lang_for(run)][run].map &:first}"
@@ -1003,6 +1012,7 @@ DESC
       'compile_by_lang': compile_by_lang,
 
       'hacking': hacking,
+      'hacking_mem': hacking('mem-mb'),
       'hacking_data_runtime': hacking_data('runtime'),
       'hacking_data_rtscore': hacking_data_rtscore,
       'hacking_data_memory': hacking_data('mem-mb'),
@@ -1055,28 +1065,86 @@ DESC
     h2
   end
 
-  def _assign_stars(values)
-    sorted = values.sort
-    n = sorted.size
-
-    value_to_stars = {}
-    sorted.each_with_index do |val, idx|
-      group = (idx * 5 / n.to_f).floor
-      stars = 5 - group
-      value_to_stars[val] = stars unless value_to_stars[val]
-    end
-
-    values.map { |val| value_to_stars[val] }
-  end
-
   def _star_str(n, all = 5)
     res = ""
     n.times { res += "★" }
     (all-n).times { res += "☆" }
     res
   end
+
+  def small_data
+    h = Hash.new
+    @runs_all.each do |run|
+      runtime = 0
+      memory = 0
+      perf = 0
+      @tests.each do |test|
+        runtime += @j["#{test}-runtime"][run]
+        memory += @j["#{test}-mem-mb"][run]
+        perf += performance(test, @j["#{test}-runtime"][run])
+      end
+      memory /= @tests.size
+      perf /= @tests.size
+
+      cpl = []
+
+      unless @j["build-cmd"][run] == "true"
+        cpl << format_float(@j['compile-time-cold'][run])
+        cpl << format_float(@j['compile-usertime-cold'][run])
+        cpl << format_float(@j['compile-memory-cold'][run])
+
+        cpl << format_float(@j['compile-time-incremental'][run])
+        cpl << format_float(@j['compile-usertime-incremental'][run])
+        cpl << format_float(@j['compile-memory-incremental'][run])
+      end
+
+      h[run] = {
+        lang: _to_lang(run),
+        group: @runs_prod.include?(run) ? "prod" : "hack",
+        runtime: format_float(runtime),
+        memory: format_float(memory),
+        performance_points: format_float(perf),
+        compile: cpl,
+      }
+    end
+
+    desc = <<-DESC
+    LangArena summary json
+
+    lang: language
+    group: "prod" - main table; "hack" - excluded from the main table because it is slow or uses hack/unsafe flags
+    memory: averaged peak RSS in MB for the run
+    runtime: total benchmark run time in seconds, aggregated over all benchmarks (excludes warmup)
+    performance_points: normalized summary performance in points from 0 to 100 (tagged points: 0 - worst, 50 - average, 90 - avg of the group of fast langs, 100 - perfect)
+    compile: [cold-walltime, cold-usertime, cold-memory, inc-walltime, inc-usertime, inc-memory]
+      (cold/inc - fresh compile without cache vs. compile after a 1-file change
+       walltime: compile waiting time in seconds
+       usertime: compile work time in seconds
+       memory: peak RSS of the compiler in MB
+       empty array [] means no separate compile step: interpreter / JIT-only / no build phase)
+
+    expressiveness: language expressiveness in percent, higher is better
+      (interpreted as: how much more expressive a language is compared to an average language; negative = less expressive than average)
+    DESC
+
+    s = source
+    exp = {}
+    up_index = s[:up_header].index("Expressiveness vs Avg, %")
+    s[:left_header].each_with_index do |lang, i|
+      exp[lang] = s[:map][i][up_index]
+    end
+
+    {:desc => desc, :date => @j['date'], :runs => h, :expressiveness => exp}
+  end
+
+  def small_generate
+    File.open("small_data.js", 'w') do |f|
+      f.write(custom_json(small_data, 3))
+    end
+  end
 end
 
 g = Gen.new(J)
 g.check_missing
+g.small_generate
 g.generate
