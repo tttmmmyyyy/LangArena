@@ -1,17 +1,15 @@
 // Multiplies two square matrices the naive way, over the three loops written out rather than
 // through a library, so that what is measured is the language rather than a BLAS binding.
 //
-// The four benchmarks differ only in how many threads the other implementations spread the rows
-// over. Fix computes all of them on one thread: the result, which is what the checksum covers, is
-// the same, and importing the module that would spread them puts atomic reference counting on every
-// benchmark in this program.
+// The four benchmarks differ only in how many threads the rows of the product are spread over.
 module LangArena.Benchmarks.Matmul;
 
 import LangArena.Bench::{make, Bench, MakeBench};
 import LangArena.Helper::{checksum_float, config_i64};
+import AsyncTask::{get, make, Task};
 import Std::{
-    Array, F64, I64, String, U32, Array::{from_map, @, @size}, Iterator::{fold, map, range, sum}, 
-    ToF64::f64
+    Array, F64, I64, String, U32, Array::{append, from_map, to_iter, @, @size}, 
+    Iterator::{fold, map, range, sum}, ToF64::f64
 };
 
 _single_name : String = "Matmul::Single";
@@ -39,66 +37,88 @@ _transpose = |matrix| (
     from_map(n, |i| from_map(n, |j| matrix.@(j).@(i)))
 );
 
-// The product of two square matrices. The right one is transposed first, so that both operands of
-// the innermost loop are walked along their rows.
+// Row `i` of the product of `a` and the matrix whose transpose is `bt`.
 //
 // # Parameters
 // * `a` - The left matrix.
+// * `bt` - The transpose of the right matrix.
+// * `i` - Index of the row.
+_product_row : Array (Array F64) -> Array (Array F64) -> I64 -> Array F64;
+_product_row = |a, bt, i| (
+    let n = a.@size;
+    let a_row = a.@(i);
+    from_map(n, |j|
+        let b_col = bt.@(j);
+        range(0, n).fold(0.0, |k, sum| sum + a_row.@(k) * b_col.@(k))
+    )
+);
+
+// The product of two square matrices. The right one is transposed first, so that both operands of
+// the innermost loop are walked along their rows. With more than one thread, the rows are split
+// into as many contiguous ranges as there are threads, and each range is computed by a task of its
+// own.
+//
+// # Parameters
+// * `threads` - How many threads compute the rows.
+// * `a` - The left matrix.
 // * `b` - The right matrix.
-_matmul : Array (Array F64) -> Array (Array F64) -> Array (Array F64);
-_matmul = |a, b| (
+_matmul : I64 -> Array (Array F64) -> Array (Array F64) -> Array (Array F64);
+_matmul = |threads, a, b| (
     let n = a.@size;
     let bt = b._transpose;
-    from_map(n, |i|
-        let a_row = a.@(i);
-        from_map(n, |j|
-            let b_col = bt.@(j);
-            range(0, n).fold(0.0, |k, sum| sum + a_row.@(k) * b_col.@(k))
-        )
-    )
+    if threads == 1 { from_map(n, |i| _product_row(a, bt, i)) };
+    let tasks : Array (Task (Array (Array F64))) = from_map(threads, |t|
+        let lo = n * t / threads;
+        let hi = n * (t + 1) / threads;
+        AsyncTask::make(|_| from_map(hi - lo, |r| _product_row(a, bt, lo + r)))
+    );
+    tasks.to_iter.fold([], |task, product| product.append(task.get))
 );
 
 // The benchmark holding the two matrices and the sum of the products so far.
 //
 // # Parameters
+// * `threads` - How many threads compute each product.
 // * `a` - The left matrix.
 // * `b` - The right matrix.
 // * `total` - The sum of the products so far.
-_make_bench : Array (Array F64) -> Array (Array F64) -> U32 -> Bench;
-_make_bench = |a, b, total| Bench::make(
+_make_bench : I64 -> Array (Array F64) -> Array (Array F64) -> U32 -> Bench;
+_make_bench = |threads, a, b, total| Bench::make(
     |iterations| (
         let total = total + range(0, iterations).map(|_|
-            let c = _matmul(a, b);
+            let c = _matmul(threads, a, b);
             let middle = c.@size / 2;
             Helper::checksum_float(c.@(middle).@(middle))
         ).sum;
-        _make_bench(a, b, total)
+        _make_bench(threads, a, b, total)
     ),
     |_| total
 );
 
-// Builds one of the four benchmarks, which differ only in their name.
+// Builds one of the four benchmarks, which differ in their name and in how many threads compute
+// the product.
 //
 // # Parameters
 // * `name` - Name of the benchmark.
-_entry : String -> (String, MakeBench);
-_entry = |name| (name, |config, _|
+// * `threads` - How many threads compute the product.
+_entry : String -> I64 -> (String, MakeBench);
+_entry = |name, threads| (name, |config, _|
     let n = config.config_i64(name, "n");
-    _make_bench(_matgen(n), _matgen(n), 0_U32)
+    _make_bench(threads, _matgen(n), _matgen(n), 0_U32)
 );
 
 // The single-threaded benchmark, as the runner's registry holds it.
 single_entry : (String, MakeBench);
-single_entry = _entry(_single_name);
+single_entry = _entry(_single_name, 1);
 
 // The four-thread benchmark, as the runner's registry holds it.
 t4_entry : (String, MakeBench);
-t4_entry = _entry(_t4_name);
+t4_entry = _entry(_t4_name, 4);
 
 // The eight-thread benchmark, as the runner's registry holds it.
 t8_entry : (String, MakeBench);
-t8_entry = _entry(_t8_name);
+t8_entry = _entry(_t8_name, 8);
 
 // The sixteen-thread benchmark, as the runner's registry holds it.
 t16_entry : (String, MakeBench);
-t16_entry = _entry(_t16_name);
+t16_entry = _entry(_t16_name, 16);
