@@ -2649,7 +2649,7 @@ RUNS = [
 
   Run.new(
     name: "Fix",
-    build_cmd: "fix build --allow-preliminary-commands -O max -o ./target/bin_fix",
+    build_cmd: "fix build -O max -o ./target/bin_fix",
     binary_name: "./target/bin_fix",
     run_cmd: "./target/bin_fix",
     version_cmd: "fix --version",

@@ -1080,7 +1080,7 @@ services:
       dockerfile: docker/fix
       args:
         # https://github.com/tttmmmyyyy/fixlang/releases
-        version: v1.6.0-beta.1
+        version: v1.7.0-alpha.1
     volumes:
       - .:/src
 

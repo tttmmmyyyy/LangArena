@@ -71,8 +71,7 @@ name = "regexp"
 version = "2.0.0"
 git = { url = "https://github.com/tttmmmyyyy/fixlang-regexp.git" }
 
-
 [[dependencies]]
 name = "asynctask"
 version = "3.0.0"
-git = { url = "https://github.com/tttmmmyyyy/fixlang-asynctask.git", rev = "70c5a543de3e31754a5459909ee51141aa8fb836" }
+git = { url = "https://github.com/tttmmmyyyy/fixlang-asynctask.git" }
