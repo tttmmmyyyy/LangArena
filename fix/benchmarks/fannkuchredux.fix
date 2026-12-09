@@ -29,18 +29,18 @@ _reverse_prefix = |k, perm| (
     )
 );
 
-// The number of prefix reversals that bring 1 to the front of a permutation.
+// The number of prefix reversals that bring 1 to the front of a permutation, together with the
+// array the reversals left, so that the caller can reuse its storage.
 //
 // # Parameters
 // * `perm` - The permutation to reverse prefixes of.
-_count_flips : Array I32 -> I64;
+_count_flips : Array I32 -> (Array I32, I64);
 _count_flips = |perm| (
-    let (_, flips) = loop((perm, 0), |(perm, flips)|
+    loop((perm, 0), |(perm, flips)|
         let k = perm.@(0).i64;
         if k == 0 { break $ (perm, flips) };
         continue $ (perm._reverse_prefix(k), flips + 1)
-    );
-    flips
+    )
 );
 
 // Advances to the next permutation and returns it with the rotation depth the walk is at, or none
@@ -56,8 +56,10 @@ _next_permutation = |n, r, (perm1, count)| (
         if r == n { break $ none() };
         let first = perm1.@(0);
         let perm1 = range(0, r).fold(perm1, |i, perm1|
-            let next = perm1.@(i + 1);
-            perm1.set(i, next).set(i + 1, perm1.@(i))
+            // Both entries are read before the first write, so that `perm1` is not referenced
+            // again after it and is updated in place.
+            let (cur, next) = (perm1.@(i), perm1.@(i + 1));
+            perm1.set(i, next).set(i + 1, cur)
         );
         let perm1 = perm1.set(r, first);
         let count = count.mod(r, |c| c - 1_I32);
@@ -73,20 +75,23 @@ _next_permutation = |n, r, (perm1, count)| (
 _fannkuchredux : I64 -> (I32, I32);
 _fannkuchredux = |n| (
     let identity = from_map(_capacity, |i| i.i32);
-    let (checksum, max_flips, _, _, _) =
-        loop((0_I32, 0_I32, 0, n, (identity, fill(_capacity, 0_I32))), |(checksum, max_flips, permutations, r, (perm1, count))|
-            // Every rotation below the depth the walk fell to starts over at its full count.
-            let count = range(1, r).fold(count, |depth, count| count.set(depth, (depth + 1).i32));
-            let perm = from_map(n, |i| perm1.@(i));
-            let flips = _count_flips(perm).i32;
-            let max_flips = max(max_flips, flips);
-            let checksum = if permutations % 2 == 0 { checksum + flips } else { checksum - flips };
-            match _next_permutation(n, 1, (perm1, count)) {
-                none() => break $ (checksum, max_flips, permutations, r, (perm1, count)),
-                some((r, state)) => continue $ (checksum, max_flips, permutations + 1, r, state)
-            }
-        );
-    (checksum, max_flips)
+    // `perm` is the array the prefix reversals work on. It is carried through the walk so that each
+    // permutation is copied into the same storage.
+    loop((0_I32, 0_I32, 0, n, (identity, fill(_capacity, 0_I32)), fill(_capacity, 0_I32)), |(checksum, max_flips, permutations, r, (perm1, count), perm)|
+        // Every rotation below the depth the walk fell to starts over at its full count.
+        let count = range(1, r).fold(count, |depth, count| count.set(depth, (depth + 1).i32));
+        let perm = range(0, n).fold(perm, |i, perm| perm.set(i, perm1.@(i)));
+        let (perm, flips) = _count_flips(perm);
+        let flips = flips.i32;
+        let max_flips = max(max_flips, flips);
+        let checksum = if permutations % 2 == 0 { checksum + flips } else { checksum - flips };
+        // The arm that ends the walk leaves `perm1` and `count` out, so that they are not referenced
+        // after the call and the call updates them in place.
+        match _next_permutation(n, 1, (perm1, count)) {
+            none() => break $ (checksum, max_flips),
+            some((r, state)) => continue $ (checksum, max_flips, permutations + 1, r, state, perm)
+        }
+    )
 );
 
 // The benchmark holding how many numbers are permuted and the sum of the walks so far.
