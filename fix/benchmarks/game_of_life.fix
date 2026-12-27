@@ -1,15 +1,15 @@
 // Runs Conway's Game of Life on a grid that wraps around at its edges.
 //
-// The other implementations give every cell a list of references to its eight neighbours and mutate
-// the cells in place. Fix reaches the same neighbours through a table of indices built once, since a
-// cell cannot be mutated while eight other cells hold a reference to it.
+// The other implementations give every cell a list of references to its eight neighbours. A cell
+// here names its neighbours by their index, since a cell cannot be changed while eight other cells
+// hold a reference to it.
 module LangArena.Benchmarks.GameOfLife;
 
 import LangArena.Bench::{make, Bench, MakeBench};
 import LangArena.Helper::{config_i64, next_float};
 import Std::{
-    Array, F64, I64, String, U32, U8, Array::{empty, fill, from_map, push_back, set, @, @size}, 
-    Iterator::{fold, range}, ToI64::i64, ToU32::u32, Tuple2::@0, U32::bit_xor
+    Array, Bool, F64, I64, String, U32, Array::{empty, mod, push_back, to_iter, @, @size}, Functor::map, 
+    Iterator::{fold, range}, U32::bit_xor
 };
 
 _name : String = "Etc::GameOfLife";
@@ -25,69 +25,74 @@ _neighbour_offsets = [
     ( 1, -1), ( 1, 0), ( 1, 1)
 ];
 
-// Builds the table that names the eight neighbours of every cell, eight entries per cell in cell
-// order.
+// A cell: whether it is alive, whether it will be in the next generation, and the indices of its
+// eight neighbours.
+type Cell = struct { alive : Bool, next_state : Bool, neighbours : Array I64 };
+
+// The indices of the eight neighbours of a cell, on a grid held row by row.
 //
 // # Parameters
 // * `w` - Width of the grid in cells.
 // * `h` - Height of the grid in cells.
-_link_neighbours : I64 -> I64 -> Array I64;
-_link_neighbours = |w, h| (
-    from_map(w * h * 8, |k|
-        let (dy, dx) = _neighbour_offsets.@(k % 8);
-        let cell = k / 8;
-        let y = (cell / w + dy + h) % h;
-        let x = (cell % w + dx + w) % w;
-        y * w + x
-    )
+// * `cell` - The index of the cell.
+_neighbours_of : I64 -> I64 -> I64 -> Array I64;
+_neighbours_of = |w, h, cell| _neighbour_offsets.map(|(dy, dx)|
+    let y = (cell / w + dy + h) % h;
+    let x = (cell % w + dx + w) % w;
+    y * w + x
 );
 
-// Advances the grid by one generation, writing the result into the second grid.
+// Whether a cell is alive in the next generation.
 //
 // # Parameters
-// * `neighbours` - The table naming every cell's neighbours.
-// * `grids` - The grid to read, and the grid to write.
-_next_generation : Array I64 -> (Array U8, Array U8) -> (Array U8, Array U8);
-_next_generation = |neighbours, (current, next)| (
-    let next = range(0, current.@size).fold(next, |cell, next|
-        let alive_neighbours = range(cell * 8, cell * 8 + 8).fold(0, |k, count|
-            count + current.@(neighbours.@(k)).i64
-        );
-        let alive = if current.@(cell) == 1_U8 {
-            alive_neighbours == 2 || alive_neighbours == 3
-        } else {
-            alive_neighbours == 3
-        };
-        next.set(cell, if alive { 1_U8 } else { 0_U8 })
+// * `cells` - The grid.
+// * `cell` - The cell to decide.
+_compute_next_state : Array Cell -> Cell -> Bool;
+_compute_next_state = |cells, cell| (
+    let alive_neighbours = cell.@neighbours.to_iter.fold(0, |neighbour, count|
+        if cells.@(neighbour).@alive { count + 1 } else { count }
     );
-    (next, current)
+    if cell.@alive { alive_neighbours == 2 || alive_neighbours == 3 };
+    alive_neighbours == 3
+);
+
+// Advances the grid by one generation: every cell first decides its next state from the states its
+// neighbours have now, and then all of them take it.
+//
+// # Parameters
+// * `cells` - The grid to advance.
+_next_generation : Array Cell -> Array Cell;
+_next_generation = |cells| (
+    let cells = range(0, cells.@size).fold(cells, |i, cells|
+        let next_state = cells.@(i)._compute_next_state(cells);
+        cells.mod(i, set_next_state(next_state))
+    );
+    range(0, cells.@size).fold(cells, |i, cells|
+        cells.mod(i, |cell| cell.set_alive(cell.@next_state))
+    )
 );
 
 // The FNV hash of the grid, plus the number of cells alive in it.
 //
 // # Parameters
-// * `grid` - The grid to take the checksum of.
-_grid_checksum : Array U8 -> U32;
-_grid_checksum = |grid| (
-    let (hash, alive) = range(0, grid.@size).fold((2166136261_U32, 0_U32), |cell, (hash, alive)|
-        let cell_alive = grid.@(cell).u32;
+// * `cells` - The grid to take the checksum of.
+_grid_checksum : Array Cell -> U32;
+_grid_checksum = |cells| (
+    let (hash, alive) = cells.to_iter.fold((2166136261_U32, 0_U32), |cell, (hash, alive)|
+        let cell_alive = if cell.@alive { 1_U32 } else { 0_U32 };
         ((hash.bit_xor(cell_alive)) * 16777619_U32, alive + cell_alive)
     );
     hash + alive
 );
 
-// The benchmark holding the neighbour table and the two grids it alternates between.
+// The benchmark holding the grid.
 //
 // # Parameters
-// * `neighbours` - The table naming every cell's neighbours.
-// * `grids` - The grid holding the current generation, and the one the next is written into.
-_make_bench : Array I64 -> (Array U8, Array U8) -> Bench;
-_make_bench = |neighbours, grids| Bench::make(
-    |iterations| (
-        let grids = range(0, iterations).fold(grids, |_| _next_generation(neighbours));
-        _make_bench(neighbours, grids)
-    ),
-    |_| _grid_checksum(grids.@0)
+// * `cells` - The grid.
+_make_bench : Array Cell -> Bench;
+_make_bench = |cells| Bench::make(
+    |iterations| _make_bench(range(0, iterations).fold(cells, |_, cells| cells._next_generation)),
+    |_| _grid_checksum(cells)
 );
 
 // The benchmark, as the runner's registry holds it.
@@ -95,9 +100,12 @@ entry : (String, MakeBench);
 entry = (_name, |config, rng|
     let w = config.config_i64(_name, "w");
     let h = config.config_i64(_name, "h");
-    let (grid, _) = range(0, w * h).fold((Array::empty(w * h), rng), |_, (grid, rng)|
+    let (cells, _) = range(0, w * h).fold((Array::empty(w * h), rng), |i, (cells, rng)|
         let (value, rng) = rng.next_float(1.0);
-        (grid.push_back(if value < _initial_density { 1_U8 } else { 0_U8 }), rng)
+        let cell = Cell {
+            alive : value < _initial_density, next_state : false, neighbours : _neighbours_of(w, h, i)
+        };
+        (cells.push_back(cell), rng)
     );
-    _make_bench(_link_neighbours(w, h), (grid, fill(w * h, 0_U8)))
+    _make_bench(cells)
 );

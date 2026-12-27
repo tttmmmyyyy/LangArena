@@ -2,11 +2,11 @@
 // alphabet, letter by letter and by the four-letter runs they share.
 module LangArena.Benchmarks.Distance;
 
-import HashMap::{empty, find_or, insert, @size, HashMap};
+import HashMap::{empty, find_or, insert, mod_or, @size, HashMap};
 import LangArena.Bench::{make, Bench, MakeBench};
 import LangArena.Helper::{bytes_of, config_i64, next_int, Rng};
 import Std::{
-    loop, Array, Bool, F64, I64, String, U32, U8, Array::{empty, fill, push_back, set, @, @size}, 
+    loop, Array, Bool, F64, I64, String, U32, U8, Add::add, Array::{empty, fill, push_back, set, @, @size}, 
     Iterator::{fold, range}, LessThan::{max, min}, LoopState::{break, continue}, Option::{none, some}, 
     ToF64::f64, ToU32::u32, U32::{bit_or, shift_left}
 };
@@ -135,9 +135,7 @@ _gram_at = |at, letters| (
 _count_grams : Array U8 -> HashMap U32 I64;
 _count_grams = |letters| (
     range(0, letters.@size - _gram_size + 1).fold(HashMap::empty(letters.@size), |at, grams|
-        let gram = letters._gram_at(at);
-        let count = grams.find_or(gram, 0);
-        grams.insert(gram, count + 1)
+        grams.mod_or(letters._gram_at(at), 0, add(1))
     )
 );
 

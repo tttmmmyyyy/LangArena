@@ -7,8 +7,8 @@ import LangArena.Benchmarks.Compress::{byte_frequencies, generate_text};
 import LangArena.Helper::config_i64;
 import Std::{
     loop, Array, I64, Option, String, U32, U8, 
-    Array::{empty, fill, from_map, get_sub, push_back, set, sort_stable_by, @, @size}, 
-    I64::{bit_and, shift_left}, Iterator::{fold, map, range, sum}, LoopState::{break, continue}, 
+    Array::{empty, fill, from_map, get_sub, push_back, search_partition_point, set, sort_stable_by, @, @size}, 
+    I64::{bit_and, shift_left}, Iterator::{fold, map, range, sum}, LessThan::min, LoopState::{break, continue}, 
     Option::{as_some, none, some}, ToI64::i64, ToU32::u32, ToU8::u8, Tuple2::{@0, @1}, 
     U8::{bit_and, bit_or, shift_right}
 };
@@ -30,10 +30,7 @@ type Coded = struct { bytes : Array U8, bits : I64, frequencies : Array I64 };
 // * `nodes` - The list to put it into.
 _insert_ordered : (I64, Node) -> Array (I64, Node) -> Array (I64, Node);
 _insert_ordered = |item, nodes| (
-    let at = loop(0, |i|
-        if i == nodes.@size || nodes.@(i).@0 >= item.@0 { break $ i };
-        continue $ i + 1
-    );
+    let at = nodes.search_partition_point(|node| node.@0 < item.@0);
     from_map(nodes.@size + 1, |i|
         if i < at { nodes.@(i) };
         if i == at { item };
@@ -135,14 +132,16 @@ _code = |text| (
 _read_text : Node -> Coded -> Array U8;
 _read_text = |tree, coded| (
     let (bytes, bits) = (coded.@bytes, coded.@bits);
-    let (text, _) = loop((Array::empty(bits), tree, 0), |(text, node, at)|
-        if at == bits { break $ (text, at) };
-        let bit = bytes.@(at / 8).shift_right((7 - at % 8).u8).bit_and(1_U8);
-        let (left, right) = node.as_branch;
-        let node = if bit == 0_U8 { left } else { right };
-        if !node.is_leaf { continue $ (text, node, at + 1) };
-        let value = node.as_leaf;
-        continue $ (if value == 0_U8 { text } else { text.push_back(value) }, tree, at + 1)
+    let (text, _) = range(0, bytes.@size).fold((Array::empty(bits), tree), |i, state|
+        let byte = bytes.@(i);
+        range(0, min(8, bits - i * 8)).fold(state, |step, (text, node)|
+            let bit = byte.shift_right((7 - step).u8).bit_and(1_U8);
+            let (left, right) = node.as_branch;
+            let node = if bit == 0_U8 { left } else { right };
+            if !node.is_leaf { (text, node) };
+            let value = node.as_leaf;
+            (if value == 0_U8 { text } else { text.push_back(value) }, tree)
+        )
     );
     text
 );

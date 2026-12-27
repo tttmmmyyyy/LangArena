@@ -7,7 +7,7 @@ module LangArena.Benchmarks.JsonDecode;
 
 import Json.Decoder::{
     Decoder, 
-    Decoder::{decode, is_named_as_written, read_array, read_number, read_object}
+    Decoder::{decode, is_named, read_array, read_number, read_object}
 };
 import Std::{
     Array, ErrMsg, F64, Result, String, Array::{empty, push_back}, Monad::pure
@@ -31,7 +31,7 @@ _z : String = "z";
 // Reads the outermost object and answers with the coordinates its `coordinates` member holds.
 _document : Decoder (Array (F64, F64, F64));
 _document = read_object([], |name, points|
-    if *is_named_as_written(name, _coordinates) { _points };
+    if *is_named(name, _coordinates) { _points };
     pure $ points
 );
 
@@ -45,8 +45,8 @@ _points = read_array(Array::empty(1024), |points|
 // Reads one coordinate.
 _point : Decoder (F64, F64, F64);
 _point = read_object((0.0, 0.0, 0.0), |name, (x, y, z)|
-    if *is_named_as_written(name, _x) { let v = *read_number; pure $ (v, y, z) };
-    if *is_named_as_written(name, _y) { let v = *read_number; pure $ (x, v, z) };
-    if *is_named_as_written(name, _z) { let v = *read_number; pure $ (x, y, v) };
+    if *is_named(name, _x) { let v = *read_number; pure $ (v, y, z) };
+    if *is_named(name, _y) { let v = *read_number; pure $ (x, v, z) };
+    if *is_named(name, _z) { let v = *read_number; pure $ (x, y, v) };
     pure $ (x, y, z)
 );

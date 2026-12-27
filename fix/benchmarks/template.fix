@@ -43,7 +43,7 @@ _build = |rows| (
         .append_str("<h1>{{TITLE}}</h1>")
         .append_str("<p>").append_str(_lorem).append_str("</p>")
         .append_str("<table>");
-    let values = HashMap::empty(rows * 4).insert("TITLE".bytes_of, "Template title".bytes_of);
+    let values = HashMap::empty(0).insert("TITLE".bytes_of, "Template title".bytes_of);
     let (text, values) = range(0, rows).fold((text, values), |i, (text, values)|
         let text = if i % 3 == 0 { text.append_str("<!-- {comment} -->") } else { text };
         let number = i.to_string;
@@ -111,9 +111,8 @@ _render = |template| (
     rendered
 );
 
-// The pattern the placeholders are found by. The name is written as the bytes other than `}`, which
-// ends each match at the first `}}` following the name it starts on.
-_placeholder : String = "\\{\\{([^}]*)\\}\\}";
+// The pattern the placeholders are found by, whose group 1 is the name.
+_placeholder : String = "\\{\\{(.*?)\\}\\}";
 
 // Fills the page by searching it for the placeholders: the stretch before each match is copied over
 // and the match itself is replaced by the value its name stands for, with the stretch after the last

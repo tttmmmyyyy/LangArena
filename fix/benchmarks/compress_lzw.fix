@@ -7,7 +7,7 @@ import LangArena.Bench::{make, Bench, MakeBench};
 import LangArena.Benchmarks.Compress::generate_text;
 import LangArena.Helper::config_i64;
 import Std::{
-    loop, Array, String, U32, U8, Array::{append, empty, from_map, push_back, @, @size}, 
+    loop, Array, String, U32, U8, Array::{append, empty, from_map, pop_back, push_back, reserve, @, @size}, 
     Iterator::{fold, map, range, sum}, LoopState::{break, continue}, Option::as_some, ToI64::i64, 
     ToU32::u32, ToU8::u8
 };
@@ -32,11 +32,11 @@ _code = |text| (
         (Array::empty(text.@size * 2), dict, 256, [text.@(0)]),
         |i, (coded, dict, next_number, run)|
         let byte = text.@(i);
-        let longer = run.push_back(byte);
-        if dict.contains_key(longer) { (coded, dict, next_number, longer) };
-        let number = dict.find(run).as_some;
+        let run = run.push_back(byte);
+        if dict.contains_key(run) { (coded, dict, next_number, run) };
+        let number = dict.find(run.pop_back).as_some;
         let coded = coded.push_back((number / 256).u8).push_back(number.u8);
-        (coded, dict.insert(longer, next_number), next_number + 1, [byte])
+        (coded, dict.insert(run, next_number), next_number + 1, [byte])
     );
     let number = dict.find(run).as_some;
     coded.push_back((number / 256).u8).push_back(number.u8)
@@ -55,7 +55,7 @@ _code = |text| (
 _read : Array U8 -> Array U8;
 _read = |coded| (
     if coded.@size == 0 { Array::empty(0) };
-    let dict = from_map(256, |value| [value.u8]);
+    let dict = from_map(256, |value| [value.u8]).reserve(4096);
     let first = dict.@(coded.@(0).i64 * 256 + coded.@(1).i64);
     let (text, _, _, _) = loop(
         (Array::empty(coded.@size * 2).append(first), dict, first, 2),

@@ -6,7 +6,7 @@ import HashMap::{empty, erase, find, insert, HashMap};
 import LangArena.Bench::{Bench, MakeBench};
 import LangArena.Helper::{config_i64, next_int, Rng};
 import Std::{
-    Array, Bool, I64, String, U32, Add::add, Array::{fill, set, @}, Iterator::{fold, range}, 
+    Array, Bool, I64, String, U32, Array::{empty, mod, push_back, set, @, @size}, Iterator::{fold, range}, 
     Option::some, String::format, ToU32::u32, U32::shift_left
 };
 
@@ -18,20 +18,19 @@ _asks_per_iteration : I64 = 1000;
 // The value the checksum starts from.
 _checksum_seed : U32 = 5432_U32;
 
+// An entry of the cache. It names the slot of the entry used just after it and of the one used just
+// before it, and names no entry by -1.
+type Entry = struct { key : String, value : String, newer : I64, older : I64 };
+
 // A cache holding the entries used most recently, and no more of them than it has room for.
 //
-// The entries stand in slots. Each slot names the slot used just before it and just after it, so
-// that asking for an entry moves it to the head of that order and the entry to drop is always the
-// one standing at its tail. A slot named by no other is named by -1.
+// The entries name each other in the order they were used, so that asking for an entry moves it to
+// the head of that order and the entry to drop is always the one standing at its tail.
 type Cache = box struct {
     room : I64,
-    keys : Array String,
-    values : Array String,
-    newer : Array I64,
-    older : Array I64,
+    entries : Array Entry,
     newest : I64,
     oldest : I64,
-    used : I64,
     places : HashMap String I64
 };
 
@@ -42,41 +41,53 @@ type Cache = box struct {
 _empty_cache : I64 -> Cache;
 _empty_cache = |room| Cache {
     room : room,
-    keys : fill(room, ""),
-    values : fill(room, ""),
-    newer : fill(room, -1),
-    older : fill(room, -1),
+    entries : Array::empty(room),
     newest : -1,
     oldest : -1,
-    used : 0,
-    places : HashMap::empty(room * 2)
+    places : HashMap::empty(room)
 };
 
-// Takes a slot out of the order the entries stand in.
+// Takes an entry out of the order the entries stand in.
 //
 // # Parameters
-// * `slot` - The slot to take out.
+// * `slot` - The slot of the entry to take out.
 // * `cache` - The cache to take it out of.
 _detach : I64 -> Cache -> Cache;
 _detach = |slot, cache| (
-    let (newer, older) = (cache.@newer.@(slot), cache.@older.@(slot));
-    let cache = if newer < 0 { cache.set_newest(older) } else { cache.mod_older(set(newer, older)) };
-    if older < 0 { cache.set_oldest(newer) } else { cache.mod_newer(set(older, newer)) }
+    let entry = cache.@entries.@(slot);
+    let (newer, older) = (entry.@newer, entry.@older);
+    let cache = if newer < 0 {
+        cache.set_newest(older)
+    } else {
+        cache.mod_entries(mod(newer, set_older(older)))
+    };
+    if older < 0 { cache.set_oldest(newer) } else { cache.mod_entries(mod(older, set_newer(newer))) }
 );
 
-// Puts a slot at the head of the order, where the entry used most recently stands.
+// Puts an entry at the head of the order, where the entry used most recently stands.
 //
 // # Parameters
-// * `slot` - The slot to put there.
+// * `slot` - The slot of the entry to put there.
 // * `cache` - The cache to put it in.
 _attach : I64 -> Cache -> Cache;
 _attach = |slot, cache| (
     let newest = cache.@newest;
-    let cache = cache.mod_newer(set(slot, -1)).mod_older(set(slot, newest));
-    let cache = if newest < 0 { cache } else { cache.mod_newer(set(newest, slot)) };
-    let cache = cache.set_newest(slot);
-    if cache.@oldest < 0 { cache.set_oldest(slot) } else { cache }
+    let cache = cache.mod_entries(mod(slot, |entry| entry.set_newer(-1).set_older(newest)));
+    let cache = if newest < 0 {
+        cache.set_oldest(slot)
+    } else {
+        cache.mod_entries(mod(newest, set_newer(slot)))
+    };
+    cache.set_newest(slot)
 );
+
+// Moves an entry to the head of the order.
+//
+// # Parameters
+// * `slot` - The slot of the entry to move.
+// * `cache` - The cache holding it.
+_move_to_front : I64 -> Cache -> Cache;
+_move_to_front = |slot, cache| if slot == cache.@newest { cache } else { cache._detach(slot)._attach(slot) };
 
 // Whether the cache holds a key, moving it to the head of the order when it does.
 //
@@ -87,7 +98,7 @@ _ask : String -> Cache -> (Bool, Cache);
 _ask = |key, cache| (
     match cache.@places.find(key) {
         none() => (false, cache),
-        some(slot) => (true, cache._detach(slot)._attach(slot))
+        some(slot) => (true, cache._move_to_front(slot))
     }
 );
 
@@ -100,17 +111,17 @@ _ask = |key, cache| (
 _put : String -> String -> Cache -> Cache;
 _put = |key, value, cache| (
     match cache.@places.find(key) {
-        some(slot) => cache.mod_values(set(slot, value))._detach(slot)._attach(slot),
+        some(slot) => cache.mod_entries(mod(slot, set_value(value)))._move_to_front(slot),
         none() => (
-            let (slot, cache) = if cache.@used < cache.@room {
-                (cache.@used, cache.mod_used(add(1)))
+            let entry = Entry { key : key, value : value, newer : -1, older : -1 };
+            let slot = if cache.@entries.@size < cache.@room { cache.@entries.@size } else { cache.@oldest };
+            let cache = if slot == cache.@entries.@size {
+                cache.mod_entries(push_back(entry))
             } else {
-                let oldest = cache.@oldest;
-                let dropped = cache.@keys.@(oldest);
-                (oldest, cache._detach(oldest).mod_places(erase(dropped)))
+                let dropped = cache.@entries.@(slot).@key;
+                cache._detach(slot).mod_places(erase(dropped)).mod_entries(set(slot, entry))
             };
-            cache.mod_keys(set(slot, key)).mod_values(set(slot, value))
-                 .mod_places(insert(key, slot))._attach(slot)
+            cache.mod_places(insert(key, slot))._attach(slot)
         )
     }
 );
@@ -152,7 +163,7 @@ _make_bench = |values, cache, hits, misses, rng| (
         checksum : |_| (
             let result = _checksum_seed.shift_left(5_U32) + hits.u32;
             let result = result.shift_left(5_U32) + misses.u32;
-            result.shift_left(5_U32) + cache.@used.u32
+            result.shift_left(5_U32) + cache.@entries.@size.u32
         )
     }
 );

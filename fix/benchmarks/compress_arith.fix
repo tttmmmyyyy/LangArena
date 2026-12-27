@@ -87,7 +87,7 @@ _code : Array U8 -> Coded;
 _code = |text| (
     let frequencies = byte_frequencies(text);
     let (begins, ends, total) = _intervals(frequencies);
-    let empty = BitWriter { bytes : Array::empty(text.@size), partial : 0_U8, filled : 0 };
+    let empty = BitWriter { bytes : Array::empty(0), partial : 0_U8, filled : 0 };
     let (writer, low, _, held) = range(0, text.@size).fold(
         (empty, 0_U64, _whole, 0), |i, (writer, low, high, held)|
         let value = text.@(i).i64;
@@ -122,16 +122,24 @@ _code = |text| (
     Coded { bytes : writer._finish, frequencies : frequencies }
 );
 
-// The bit at a position of a byte array, counting the bits of each byte from the highest down, and
-// reading zero past the end.
+// The bit stream a coded text is read from: the bytes, which of them comes next, the byte in hand,
+// and how many bits of it are left to read.
+type BitReader = struct { bytes : Array U8, next : I64, partial : U8, left : I64 };
+
+// Reads one bit, the highest unread bit of the byte in hand. The stream carries on with zeroes past
+// its end.
 //
 // # Parameters
-// * `at` - Which bit to read.
-// * `bytes` - The bytes to read it from.
-_bit_at : I64 -> Array U8 -> U64;
-_bit_at = |at, bytes| (
-    if at / 8 >= bytes.@size { 0_U64 };
-    bytes.@(at / 8).shift_right((7 - at % 8).u8).bit_and(1_U8).u64
+// * `reader` - The stream to read from.
+_read_bit : BitReader -> (U64, BitReader);
+_read_bit = |reader| (
+    let reader = if reader.@left > 0 { reader } else {
+        let next = reader.@next;
+        let byte = if next < reader.@bytes.@size { reader.@bytes.@(next) } else { 0_U8 };
+        reader.set_partial(byte).set_next(next + 1).set_left(8)
+    };
+    let left = reader.@left - 1;
+    (reader.@partial.shift_right(left.u8).bit_and(1_U8).u64, reader.set_left(left))
 );
 
 // Reads a coded text back: the interval is narrowed the same way as it was written, and the byte
@@ -141,21 +149,22 @@ _bit_at = |at, bytes| (
 // * `coded` - The coded text to read.
 _read : Coded -> Array U8;
 _read = |coded| (
-    let bytes = coded.@bytes;
     let (begins, ends, total) = _intervals(coded.@frequencies);
-    let number = range(0, 32).fold(0_U64, |at, number|
-        number.shift_left(1_U64).bit_or(bytes._bit_at(at))
+    let reader = BitReader { bytes : coded.@bytes, next : 0, partial : 0_U8, left : 0 };
+    let (number, reader) = range(0, 32).fold((0_U64, reader), |_, (number, reader)|
+        let (bit, reader) = reader._read_bit;
+        (number.shift_left(1_U64).bit_or(bit), reader)
     );
     let (text, _, _, _, _) = range(0, total).fold(
-        (Array::empty(total), number, 0_U64, _whole, 32), |_, (text, number, low, high, at)|
+        (Array::empty(total), number, 0_U64, _whole, reader), |_, (text, number, low, high, reader)|
         let width = high - low + 1_U64;
         let scaled = ((number - low + 1_U64) * total.u64 - 1_U64) / width;
         let value = ends.search_partition_point(|end| end.u64 <= scaled);
         let high = low + width * ends.@(value).u64 / total.u64 - 1_U64;
         let low = low + width * begins.@(value).u64 / total.u64;
-        let (number, low, high, at) = loop((number, low, high, at), |(number, low, high, at)|
+        let (number, low, high, reader) = loop((number, low, high, reader), |(number, low, high, reader)|
             if high >= _half && low < _half && (low < _quarter || high >= _three_quarters) {
-                break $ (number, low, high, at)
+                break $ (number, low, high, reader)
             };
             let (number, low, high) = if high < _half {
                 (number, low, high)
@@ -164,14 +173,15 @@ _read = |coded| (
             } else {
                 (number - _quarter, low - _quarter, high - _quarter)
             };
+            let (bit, reader) = reader._read_bit;
             continue $ (
-                number.shift_left(1_U64).bit_or(bytes._bit_at(at)),
+                number.shift_left(1_U64).bit_or(bit),
                 low.shift_left(1_U64),
                 high.shift_left(1_U64).bit_or(1_U64),
-                at + 1
+                reader
             )
         );
-        (text.push_back(value.u8), number, low, high, at)
+        (text.push_back(value.u8), number, low, high, reader)
     );
     text
 );
