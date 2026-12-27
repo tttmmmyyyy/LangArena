@@ -1,11 +1,11 @@
 // Counts how often each word occurs in a generated text, and reports the one that occurs most.
 module LangArena.Benchmarks.Words;
 
-import HashMap::{empty, find_or, insert, to_iter, @size, HashMap};
+import HashMap::{empty, mod_or, to_iter, @size, HashMap};
 import LangArena.Bench::{make, Bench, MakeBench};
 import LangArena.Helper::{bytes_of, checksum_bytes, config_i64, next_int, Rng};
 import Std::{
-    loop, Array, I64, String, U32, U8, Array::{empty, get_sub, push_back, @, @size}, 
+    loop, Array, I64, String, U32, U8, Add::add, Array::{empty, get_sub, push_back, @, @size}, 
     Iterator::{fold, map, range, sum}, LoopState::{break, continue}, ToU32::u32
 };
 
@@ -43,13 +43,11 @@ _generate_text = |words, word_len, rng| (
 _count_words : Array U8 -> HashMap (Array U8) U32;
 _count_words = |text| (
     let size = text.@size;
-    let (frequencies, _) = loop((HashMap::empty(1024), 0), |(frequencies, from)|
+    let (frequencies, _) = loop((HashMap::empty(0), 0), |(frequencies, from)|
         let start = loop(from, |i| if i < size && text.@(i) == ' ' { continue $ i + 1 } else { break $ i });
         if start >= size { break $ (frequencies, start) };
         let end = loop(start, |i| if i < size && text.@(i) != ' ' { continue $ i + 1 } else { break $ i });
-        let word = text.get_sub(start, end);
-        let count = frequencies.find_or(word, 0_U32);
-        continue $ (frequencies.insert(word, count + 1_U32), end)
+        continue $ (frequencies.mod_or(text.get_sub(start, end), 0_U32, add(1_U32)), end)
     );
     frequencies
 );

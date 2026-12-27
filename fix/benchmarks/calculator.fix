@@ -251,7 +251,7 @@ _evaluate = |node, variables| (
 // * `expressions` - The expressions of the program, in the order they are written.
 _run : Array Node -> I64;
 _run = |expressions| (
-    let (value, _) = range(0, expressions.@size).fold((0, HashMap::empty(1024)), |i, (_, variables)|
+    let (value, _) = range(0, expressions.@size).fold((0, HashMap::empty(0)), |i, (_, variables)|
         _evaluate(expressions.@(i), variables)
     );
     value

@@ -9,8 +9,8 @@ import Math::round;
 import Std::{
     Array, Bool, F64, Format, I64, String, TextWriter, U32, U8, Array::{@, @size, empty, push_back, to_iter}, 
     F64::with_precision, Format::{write_text, TextOut}, Functor::map, 
-    Iterator::{fold, fold_m, joined_with, map, range, sum}, Monad, Monad::{bind, pure}, Option::{as_some, some}, 
-    Result::as_ok, String::{find, format}, ToF64::f64, Tuple3::{@0, @1, @2}
+    Iterator::{fold, fold_m, joined_with, map, range, sum}, Monad, Monad::{bind, pure}, Option::as_some, 
+    Result::as_ok, String::{format, starts_with}, ToF64::f64, Tuple3::{@0, @1, @2}
 };
 
 _generate_name : String = "Json::Generate";
@@ -119,34 +119,15 @@ _build = |coords, rng| (
 _write : Document -> String;
 _write = |document| "{}".format((document,));
 
-// The entries of a document, as the three numbers each of them holds.
-//
-// # Parameters
-// * `document` - The document to read.
-_points : Json -> Array (F64, F64, F64);
-_points = |document| (
-    document.as_object.find("coordinates").as_some.as_array.map(|entry|
-        let entry = entry.as_object;
-        (
-            entry.find("x").as_some.as_number,
-            entry.find("y").as_some.as_number,
-            entry.find("z").as_some.as_number
-        )
-    )
-);
-
-// The checksum of the three averages of a list of points, which is what the reading benchmarks
+// The checksum of the averages of the three coordinates, which is what the reading benchmarks
 // report.
 //
 // # Parameters
-// * `points` - The points to average.
-_average_checksum : Array (F64, F64, F64) -> U32;
-_average_checksum = |points| (
-    let count = points.@size.f64;
-    let (x, y, z) = range(0, points.@size).fold((0.0, 0.0, 0.0), |i, (x, y, z)|
-        let point = points.@(i);
-        (x + point.@0, y + point.@1, z + point.@2)
-    );
+// * `count` - How many entries the document holds.
+// * `sums` - The sums of the three coordinates over the entries.
+_average_checksum : I64 -> (F64, F64, F64) -> U32;
+_average_checksum = |count, (x, y, z)| (
+    let count = count.f64;
     checksum_float(x / count) + checksum_float(y / count) + checksum_float(z / count)
 );
 
@@ -160,7 +141,7 @@ _make_generate_bench = |document, total| Bench::make(
     |iterations| (
         let total = total + range(0, iterations).map(|_|
             let text = _write(document);
-            if text.find(_opening, 0) == some(0) { 1_U32 } else { 0_U32 }
+            if text.starts_with(_opening) { 1_U32 } else { 0_U32 }
         ).sum;
         _make_generate_bench(document, total)
     ),
@@ -171,31 +152,49 @@ _make_generate_bench = |document, total| Bench::make(
 // the coordinates it held.
 //
 // # Parameters
-// * `read` - The way the coordinates are taken out of the text.
+// * `checksum` - Reads the text and takes the checksum of the averages.
 // * `text` - The text to read.
 // * `total` - The sum of the checksums so far.
-_make_parse_bench : (String -> Array (F64, F64, F64)) -> String -> U32 -> Bench;
-_make_parse_bench = |read, text, total| Bench::make(
+_make_parse_bench : (String -> U32) -> String -> U32 -> Bench;
+_make_parse_bench = |checksum, text, total| Bench::make(
     |iterations| (
-        let total = total + range(0, iterations).map(|_| _average_checksum(read(text))).sum;
-        _make_parse_bench(read, text, total)
+        let total = total + range(0, iterations).map(|_| checksum(text)).sum;
+        _make_parse_bench(checksum, text, total)
     ),
     |_| total
 );
 
-// Reads a document into a tree and takes the coordinates out of it.
+// Reads a document into a tree and takes the checksum of the averages off the tree.
 //
 // # Parameters
 // * `text` - The text to read.
-_read : String -> Array (F64, F64, F64);
-_read = |text| _points(Json::read(text).as_ok);
+_checksum_by_tree : String -> U32;
+_checksum_by_tree = |text| (
+    let entries = Json::read(text).as_ok.as_object.find("coordinates").as_some.as_array;
+    let sums = entries.to_iter.fold((0.0, 0.0, 0.0), |entry, (x, y, z)|
+        let entry = entry.as_object;
+        (
+            x + entry.find("x").as_some.as_number,
+            y + entry.find("y").as_some.as_number,
+            z + entry.find("z").as_some.as_number
+        )
+    );
+    _average_checksum(entries.@size, sums)
+);
 
-// Reads the coordinates out of a document without building a tree for it.
+// Reads the coordinates out of a document without building a tree for it, and takes the checksum of
+// their averages.
 //
 // # Parameters
 // * `text` - The text to read.
-_read_points : String -> Array (F64, F64, F64);
-_read_points = |text| JsonDecode::read_points(text).as_ok;
+_checksum_by_mapping : String -> U32;
+_checksum_by_mapping = |text| (
+    let points = JsonDecode::read_points(text).as_ok;
+    let sums = points.to_iter.fold((0.0, 0.0, 0.0), |point, (x, y, z)|
+        (x + point.@0, y + point.@1, z + point.@2)
+    );
+    _average_checksum(points.@size, sums)
+);
 
 // The benchmarks, as the runner's registry holds them. The reading benchmarks read the text the
 // writing benchmark writes.
@@ -206,14 +205,14 @@ generate_entry = (_generate_name, |config, rng|
 
 parse_dom_entry : (String, MakeBench);
 parse_dom_entry = (_parse_dom_name, |config, rng| _make_parse_bench(
-    _read,
+    _checksum_by_tree,
     _write(_build(config.config_i64(_parse_dom_name, "coords"), rng)),
     0_U32
 ));
 
 parse_mapping_entry : (String, MakeBench);
 parse_mapping_entry = (_parse_mapping_name, |config, rng| _make_parse_bench(
-    _read_points,
+    _checksum_by_mapping,
     _write(_build(config.config_i64(_parse_mapping_name, "coords"), rng)),
     0_U32
 ));

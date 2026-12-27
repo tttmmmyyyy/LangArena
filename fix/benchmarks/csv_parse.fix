@@ -3,12 +3,12 @@
 module LangArena.Benchmarks.CsvParse;
 
 import LangArena.Bench::{make, Bench, MakeBench};
-import LangArena.Helper::{append_str, checksum_bytes, checksum_float, config_i64, next_float, string_of, Rng};
+import LangArena.Helper::{append_str, checksum_float, checksum_str, config_i64, next_float, string_of, Rng};
 import Std::{
-    loop, Array, F64, I64, String, U32, U8, Array::{empty, get_sub, push_back, @, @size}, 
+    loop, Array, F64, I64, String, U32, U8, Array::{empty, push_back, @, @size}, 
     F64::to_string_precision, FromString::from_string, Iterator::{fold, map, range, sum}, 
-    LoopState::{break, continue}, Result::as_ok, ToF64::f64, ToString::to_string, ToU8::u8, 
-    Tuple3::{@0, @1, @2}
+    LoopState::{break, continue}, Result::as_ok, String::{get_bytes, get_sub, @size}, ToF64::f64, 
+    ToString::to_string, ToU8::u8, Tuple3::{@0, @1, @2}
 };
 
 _name : String = "CSV::Parse";
@@ -23,7 +23,7 @@ _quotation : U8 = '\x22';
 // # Parameters
 // * `rows` - How many rows to write.
 // * `rng` - The generator the coordinates come from.
-_generate_text : I64 -> Rng -> Array U8;
+_generate_text : I64 -> Rng -> String;
 _generate_text = |rows, rng| (
     let (text, _) = range(0, rows).fold((Array::empty(rows * 96), rng), |i, (text, rng)|
         let (x, rng) = rng.next_float(1.0);
@@ -40,7 +40,7 @@ _generate_text = |rows, rng| (
             .append_str(y.to_string_precision(10_U8) + "\n");
         (text, rng)
     );
-    text
+    string_of(text)
 );
 
 // Where the field starting at a position ends and where the field after it starts. A field wrapped
@@ -49,10 +49,10 @@ _generate_text = |rows, rng| (
 //
 // # Parameters
 // * `from` - Where the field starts.
-// * `text` - The text to read.
-_field_bounds : I64 -> Array U8 -> (I64, I64);
-_field_bounds = |from, text| (
-    let n = text.@size;
+// * `n` - How many bytes the text has.
+// * `text` - The bytes of the text.
+_field_bounds : I64 -> I64 -> Array U8 -> (I64, I64);
+_field_bounds = |from, n, text| (
     if from < n && text.@(from) == _quotation {
         let closing = loop(from + 1, |i|
             if i >= n { break $ i };
@@ -75,20 +75,20 @@ _field_bounds = |from, text| (
 // * `from` - Where the number starts.
 // * `to` - One past where it ends.
 // * `text` - The text to read.
-_number_between : I64 -> I64 -> Array U8 -> F64;
-_number_between = |from, to, text| text.get_sub(from, to).string_of.from_string.as_ok;
+_number_between : I64 -> I64 -> String -> F64;
+_number_between = |from, to, text| text.get_sub(from, to).from_string.as_ok;
 
 // The points the text holds.
 //
 // # Parameters
 // * `text` - The text to read.
-_parse_points : Array U8 -> Array (F64, F64, F64);
+_parse_points : String -> Array (F64, F64, F64);
 _parse_points = |text| (
-    let n = text.@size;
-    let (points, _) = loop((Array::empty(n / 64), 0), |(points, at)|
+    let (bytes, n) = (text.get_bytes, text.@size);
+    let (points, _) = loop(([], 0), |(points, at)|
         if at >= n { break $ (points, at) };
         let (x, z, y, at) = range(0, 6).fold((0.0, 0.0, 0.0, at), |field, (x, z, y, at)|
-            let (end, next) = text._field_bounds(at);
+            let (end, next) = bytes._field_bounds(at, n);
             if field == 1 { (text._number_between(at, end), z, y, next) };
             if field == 3 { (x, text._number_between(at, end), y, next) };
             if field == 5 { (x, z, text._number_between(at, end), next) };
@@ -105,7 +105,7 @@ _parse_points = |text| (
 // # Parameters
 // * `text` - The text to read.
 // * `total` - The sum of the checksums so far.
-_make_bench : Array U8 -> U32 -> Bench;
+_make_bench : String -> U32 -> Bench;
 _make_bench = |text, total| Bench::make(
     |iterations| (
         let total = total + range(0, iterations).map(|_|
@@ -120,7 +120,7 @@ _make_bench = |text, total| Bench::make(
         ).sum;
         _make_bench(text, total)
     ),
-    |_| total + checksum_bytes(text)
+    |_| total + checksum_str(text)
 );
 
 // The benchmark, as the runner's registry holds it.

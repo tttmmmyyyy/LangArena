@@ -157,12 +157,11 @@ _dig = |from, maze| (
 _open_towards_finish : I64 -> Maze -> Maze;
 _open_towards_finish = |cell, maze| (
     let maze = maze.mod_kinds(set(cell, _space));
-    let walls = range(0, 4).fold(Array::empty(4), |k, walls|
-        let neighbour = maze.@neighbours.@(cell * 4 + k);
-        if maze.@kinds.@(neighbour) != _wall { walls } else { walls.push_back(neighbour) }
-    );
     if _walkable_neighbours(cell, maze) > 1 { maze };
-    range(0, walls.@size).fold(maze, |i, maze| _open_towards_finish(walls.@(i), maze))
+    range(0, 4).fold(maze, |k, maze|
+        let neighbour = maze.@neighbours.@(cell * 4 + k);
+        if maze.@kinds.@(neighbour) != _wall { maze } else { _open_towards_finish(neighbour, maze) }
+    )
 );
 
 // Digs the maze: corridors from the start corner, then a way out of the finish corner.
@@ -265,7 +264,8 @@ _astar = |maze| (
     if start == target { [start] };
     // How many steps a walk over open ground would still take, which no walk of the corridors can
     // better, so the walk this guides is a shortest one.
-    let estimate = |cell| (cell / w - target / w).abs + (cell % w - target % w).abs;
+    let (target_y, target_x) = (target / w, target % w);
+    let estimate = |cell| (cell / w - target_y).abs + (cell % w - target_x).abs;
     let came_from = fill(w * maze.@h, -1);
     let g_score = fill(w * maze.@h, _unreached).set(start, 0);
     let best_f = fill(w * maze.@h, _unreached).set(start, estimate(start));

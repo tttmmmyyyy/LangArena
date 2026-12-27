@@ -5,7 +5,7 @@ module LangArena.Benchmarks.Sort;
 import LangArena.Bench::{Bench, MakeBench};
 import LangArena.Helper::{config_i64, next_int, Rng};
 import Std::{
-    loop, Array, I32, I64, String, U32, Array::{empty, fill, push_back, set, sort, @, @size}, 
+    loop, Array, I32, I64, String, U32, Array::{empty, fill, push_back, set, sort, swap, @, @size}, 
     Iterator::{fold, range}, LoopState::{break, continue}, Option::some, ToI32::i32, ToU32::u32
 };
 
@@ -29,11 +29,9 @@ _quick_sort = |lo, hi, arr| (
         let i = loop(i, |i| if arr.@(i) < pivot { continue $ i + 1 } else { break $ i });
         let j = loop(j, |j| if arr.@(j) > pivot { continue $ j - 1 } else { break $ j });
         if i > j { break $ (i, j, arr) };
-        let (a, b) = (arr.@(i), arr.@(j));
-        continue $ (i + 1, if j > lo { j - 1 } else { j }, arr.set(i, b).set(j, a))
+        continue $ (i + 1, j - 1, arr.swap(i, j))
     );
-    let arr = if j > lo { _quick_sort(lo, j, arr) } else { arr };
-    if i < hi { _quick_sort(i, hi, arr) } else { arr }
+    arr._quick_sort(lo, j)._quick_sort(i, hi)
 );
 
 // Merges the two sorted stretches `[left, mid]` and `[mid + 1, right]` into one, using the scratch
