@@ -4,7 +4,7 @@ module LangArena.Helper;
 
 import Json::{read, Json, Json::{as_array, as_number, as_object, as_string}, Object::find};
 import Std::{
-    Array, F64, I64, Option, String, U32, U8, Array::{@, @size, find_by, pop_back, push_back, to_iter}, 
+    Array, F64, I64, Option, String, U32, U8, Array::{@, @size, append, find_by, pop_back, push_back, to_iter}, 
     F64::to_string_precision, FromBytes::from_bytes, Functor::map, 
     IO::{read_file_string, IOFail, IOFail::from_result}, Iterator::{fold, range}, Monad::{bind, pure}, 
     Option::{as_some, is_none}, Result::as_ok, String::get_bytes, ToF64::f64, ToI64::i64, ToU32::u32, 
@@ -19,9 +19,7 @@ _lcg_multiplier : I64 = 3877;
 _lcg_increment : I64 = 29573;
 _lcg_seed : I64 = 42;
 
-// The pseudo-random generator. It is threaded through the input generation of a benchmark rather
-// than kept in a global, which the timed part of a benchmark never needs since no benchmark draws a
-// random number while it is being measured.
+// The pseudo-random generator. A benchmark threads it through whatever draws from it.
 type Rng = struct { last : I64 };
 
 // A generator at the seed every implementation starts from.
@@ -43,7 +41,7 @@ _advance = |rng| Rng { last : (rng.@last * _lcg_multiplier + _lcg_increment) % _
 next_int : I64 -> Rng -> (I64, Rng);
 next_int = |max, rng| (
     let rng = rng._advance;
-    (rng.@last * max / _lcg_modulus, rng)
+    ((rng.@last.f64 / _lcg_modulus.f64 * max.f64).i64, rng)
 );
 
 // Draws a float in `[0, max)` and returns it with the advanced generator.
@@ -79,7 +77,7 @@ bytes_of = |str| str.get_bytes.pop_back;
 // * `text` - The string to append.
 // * `buffer` - The buffer to append to.
 append_str : String -> Array U8 -> Array U8;
-append_str = |text, buffer| text.bytes_of.to_iter.fold(buffer, |byte, buffer| buffer.push_back(byte));
+append_str = |text, buffer| buffer.append(text.bytes_of);
 
 // A string made of the given bytes.
 //

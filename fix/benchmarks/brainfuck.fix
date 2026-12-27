@@ -6,7 +6,7 @@ import LangArena.Bench::{Bench, MakeBench};
 import LangArena.Helper::{bytes_of, config_str};
 import Std::{
     loop, Array, Bool, I64, String, U32, U8, 
-    Array::{empty, fill, pop_back, push_back, set, to_iter, @, @size}, I64::shift_left, 
+    Array::{empty, fill, mod, pop_back, push_back, set, to_iter, @, @size}, I64::shift_left, 
     Iterator::{filter, fold, map, range, sum, to_array}, LoopState::{break, continue}, Option::none, 
     ToI64::i64, ToU32::u32, U32::shift_left
 };
@@ -62,9 +62,8 @@ _run_flat = |program| (
         |(pc, pos, tape, result)|
             if pc >= size { break $ (pc, pos, tape, result) };
             let command = commands.@(pc);
-            let cell = tape.@(pos);
-            if command == '+' { continue $ (pc + 1, pos, tape.set(pos, cell + 1_U8), result) };
-            if command == '-' { continue $ (pc + 1, pos, tape.set(pos, cell - 1_U8), result) };
+            if command == '+' { continue $ (pc + 1, pos, tape.mod(pos, |cell| cell + 1_U8), result) };
+            if command == '-' { continue $ (pc + 1, pos, tape.mod(pos, |cell| cell - 1_U8), result) };
             if command == '>' {
                 let pos = pos + 1;
                 let tape = if pos >= tape.@size { tape.push_back(0_U8) } else { tape };
@@ -74,12 +73,15 @@ _run_flat = |program| (
                 continue $ (pc + 1, if pos > 0 { pos - 1 } else { pos }, tape, result)
             };
             if command == '[' {
-                continue $ (if cell == 0_U8 { jumps.@(pc) } else { pc } + 1, pos, tape, result)
+                continue $ (if tape.@(pos) == 0_U8 { jumps.@(pc) } else { pc } + 1, pos, tape, result)
             };
             if command == ']' {
-                continue $ (if cell != 0_U8 { jumps.@(pc) } else { pc } + 1, pos, tape, result)
+                continue $ (if tape.@(pos) != 0_U8 { jumps.@(pc) } else { pc } + 1, pos, tape, result)
             };
-            continue $ (pc + 1, pos, tape, result.shift_left(2_U32) + cell.u32)
+            if command == '.' {
+                continue $ (pc + 1, pos, tape, result.shift_left(2_U32) + tape.@(pos).u32)
+            };
+            continue $ (pc + 1, pos, tape, result)
     );
     result
 );
