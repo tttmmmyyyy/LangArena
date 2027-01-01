@@ -6,10 +6,11 @@ import LangArena.Bench::{make, Bench, MakeBench};
 import LangArena.Heap::{pop, push};
 import LangArena.Helper::{config_i64, next_int, Config, Rng};
 import Std::{
-    loop, Array, Bool, I64, String, U32, U8, 
+    loop, Array, Bool, I32, I64, String, U32, U8, 
     Array::{empty, fill, from_map, pop_back, push_back, reverse, set, @, @size}, I64::abs, 
     Iterator::{fold, range}, LessThan::max, LoopState::{break, continue}, 
-    Option::{as_some, is_none, is_some, none, some}, ToU32::u32, U32::bit_xor
+    Option::{as_some, is_none, is_some, none, some}, ToI32::i32, ToI64::i64, ToU32::u32, 
+    U32::bit_xor
 };
 
 _generator_name : String = "Maze::Generator";
@@ -25,7 +26,7 @@ _border : U8 = 4_U8;
 
 // The value standing for a distance no walk has reached yet, larger than any distance a walk of
 // this grid can cover.
-_unreached : I64 = 2147483647;
+_unreached : I32 = 2147483647_I32;
 
 // Whether a cell can be walked through.
 //
@@ -266,35 +267,37 @@ _astar = |maze| (
     // better, so the walk this guides is a shortest one.
     let (target_y, target_x) = (target / w, target % w);
     let estimate = |cell| (cell / w - target_y).abs + (cell % w - target_x).abs;
-    let came_from = fill(w * maze.@h, -1);
-    let g_score = fill(w * maze.@h, _unreached).set(start, 0);
-    let best_f = fill(w * maze.@h, _unreached).set(start, estimate(start));
+    // One entry per cell in each array, held in 32 bits to keep the three arrays small.
+    let came_from = fill(w * maze.@h, -1_I32);
+    let g_score = fill(w * maze.@h, _unreached).set(start, 0_I32);
+    let best_f = fill(w * maze.@h, _unreached).set(start, estimate(start).i32);
     let (came_from, found) = loop(
         (came_from, g_score, best_f, Heap::push((estimate(start), start), Array::empty(64))),
         |(came_from, g_score, best_f, open)|
         if open.@size == 0 { break $ (came_from, false) };
         let ((_, cell), open) = Heap::pop(open);
         if cell == target { break $ (came_from, true) };
-        let reached_at = g_score.@(cell) + 1;
+        let reached_at = g_score.@(cell).i64 + 1;
         let (came_from, g_score, best_f, open) = loop(
             (came_from, g_score, best_f, open, 0), |(came_from, g_score, best_f, open, k)|
             if k == 4 { break $ (came_from, g_score, best_f, open) };
             let neighbour = neighbours.@(cell * 4 + k);
-            if !_is_walkable(kinds.@(neighbour)) || reached_at >= g_score.@(neighbour) {
+            if !_is_walkable(kinds.@(neighbour)) || reached_at >= g_score.@(neighbour).i64 {
                 continue $ (came_from, g_score, best_f, open, k + 1)
             };
-            let came_from = came_from.set(neighbour, cell);
-            let g_score = g_score.set(neighbour, reached_at);
+            let came_from = came_from.set(neighbour, cell.i32);
+            let g_score = g_score.set(neighbour, reached_at.i32);
             let f = reached_at + estimate(neighbour);
-            if f >= best_f.@(neighbour) { continue $ (came_from, g_score, best_f, open, k + 1) };
-            continue $ (came_from, g_score, best_f.set(neighbour, f), Heap::push((f, neighbour), open), k + 1)
+            if f >= best_f.@(neighbour).i64 { continue $ (came_from, g_score, best_f, open, k + 1) };
+            let best_f = best_f.set(neighbour, f.i32);
+            continue $ (came_from, g_score, best_f, Heap::push((f, neighbour), open), k + 1)
         );
         continue $ (came_from, g_score, best_f, open)
     );
     if !found { Array::empty(0) };
     loop(([], target), |(walk, at)|
         let walk = walk.push_back(at);
-        let from = came_from.@(at);
+        let from = came_from.@(at).i64;
         if from < 0 { break $ walk.reverse };
         continue $ (walk, from)
     )

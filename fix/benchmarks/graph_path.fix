@@ -5,10 +5,10 @@ import LangArena.Bench::{make, Bench, MakeBench};
 import LangArena.Heap::{pop, push};
 import LangArena.Helper::{config_i64, next_int, Config, Rng};
 import Std::{
-    loop, Array, I64, String, U32, 
+    loop, Array, I32, I64, String, U32, 
     Array::{empty, fill, from_map, mod, pop_back, push_back, set, @, @size}, 
     Iterator::{fold, map, range, sum}, LessThan::min, LoopState::{break, continue}, 
-    Option::{as_some, is_some, none, some}, ToU32::u32
+    Option::{as_some, is_some, none, some}, ToI32::i32, ToI64::i64, ToU32::u32
 };
 
 _bfs_name : String = "Graph::BFS";
@@ -147,24 +147,25 @@ _astar = |start, target, graph| (
     if start == target { 0 };
     let adj = graph.@adj;
     let vertices = graph.@vertices;
-    let g_score = fill(vertices, _unreached).set(start, 0);
-    let best_f = fill(vertices, _unreached).set(start, target - start);
+    // One entry per vertex in each array, held in 32 bits to keep the two arrays small.
+    let g_score = fill(vertices, _unreached.i32).set(start, 0_I32);
+    let best_f = fill(vertices, _unreached.i32).set(start, (target - start).i32);
     loop((g_score, best_f, Heap::push((target - start, start), [])), |(g_score, best_f, open)|
         if open.@size == 0 { break $ -1 };
         let ((_, vertex), open) = Heap::pop(open);
-        if vertex == target { break $ g_score.@(vertex) };
+        if vertex == target { break $ g_score.@(vertex).i64 };
         // No neighbour the walk goes on to reach is the vertex itself, so the distance it reached
         // this vertex at stands for the whole of the round.
-        let tentative = g_score.@(vertex) + 1;
+        let tentative = g_score.@(vertex).i64 + 1;
         let neighbours = adj.@(vertex);
         let (g_score, best_f, open) = loop((g_score, best_f, open, 0), |(g_score, best_f, open, k)|
             if k == neighbours.@size { break $ (g_score, best_f, open) };
             let neighbour = neighbours.@(k);
-            if tentative >= g_score.@(neighbour) { continue $ (g_score, best_f, open, k + 1) };
-            let g_score = g_score.set(neighbour, tentative);
+            if tentative >= g_score.@(neighbour).i64 { continue $ (g_score, best_f, open, k + 1) };
+            let g_score = g_score.set(neighbour, tentative.i32);
             let f = tentative + target - neighbour;
-            if f >= best_f.@(neighbour) { continue $ (g_score, best_f, open, k + 1) };
-            continue $ (g_score, best_f.set(neighbour, f), Heap::push((f, neighbour), open), k + 1)
+            if f >= best_f.@(neighbour).i64 { continue $ (g_score, best_f, open, k + 1) };
+            continue $ (g_score, best_f.set(neighbour, f.i32), Heap::push((f, neighbour), open), k + 1)
         );
         continue $ (g_score, best_f, open)
     )
